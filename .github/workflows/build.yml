@@ -1,3 +1,11 @@
+# Workflow de compilation (à copier dans .github/workflows/build.yml : le connecteur de Claude ne peut pas
+# écrire dans ce dossier). À chaque envoi sur main : tests, puis installateur .msi.
+# - L'installateur est téléchargeable dans l'onglet « Actions » (section « Artifacts »).
+# - Si les secrets de mise à jour existent (Settings → Secrets and variables → Actions), l'installateur est
+#   signé et envoyé par FTP avec latest.json : les copies installées proposent alors la mise à jour.
+#   Secrets : MAJ_ADRESSE (ex. https://maj.exemple.com, sans / final), MAJ_CLE_PUBLIQUE,
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD, FTP_HOTE, FTP_UTILISATEUR, FTP_MOT_DE_PASSE.
+# - Une copie installée ne se met à jour que si la version (package.json, Cargo.toml, tauri.conf.json) augmente.
 name: Compilation
 
 on:
@@ -30,6 +38,8 @@ jobs:
   installateur:
     needs: tests
     runs-on: windows-latest
+    env:
+      MAJ_ADRESSE: ${{ secrets.MAJ_ADRESSE }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -38,8 +48,50 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: npm install
-      - run: npx tauri build
+
+      - name: Compilation (sans mises à jour)
+        if: env.MAJ_ADRESSE == ''
+        run: npx tauri build
+
+      - name: Compilation signée (avec mises à jour)
+        if: env.MAJ_ADRESSE != ''
+        env:
+          COMPTA_MAJ_URL: ${{ secrets.MAJ_ADRESSE }}/latest.json
+          COMPTA_MAJ_CLE: ${{ secrets.MAJ_CLE_PUBLIQUE }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --config src-tauri/tauri.maj.conf.json
+
       - uses: actions/upload-artifact@v7
         with:
           path: src-tauri/target/release/bundle/msi/*.msi
           archive: false
+
+      - name: Envoi de la mise à jour par FTP
+        if: env.MAJ_ADRESSE != ''
+        shell: bash
+        env:
+          FTP_HOTE: ${{ secrets.FTP_HOTE }}
+          FTP_UTILISATEUR: ${{ secrets.FTP_UTILISATEUR }}
+          FTP_MOT_DE_PASSE: ${{ secrets.FTP_MOT_DE_PASSE }}
+        run: |
+          set -euo pipefail
+          cd src-tauri/target/release/bundle/msi
+          msi=$(ls *.msi | head -1)
+          version=$(node -p "require('../../../../tauri.conf.json').version")
+          nom="Comptabilite_${version}_x64.msi"
+          cp "$msi" "envoi-$nom"
+          node -e '
+            const fs = require("fs");
+            const [sig, version, url] = process.argv.slice(1);
+            fs.writeFileSync("latest.json", JSON.stringify({
+              version, notes: "", pub_date: new Date().toISOString(),
+              platforms: { "windows-x86_64": { signature: fs.readFileSync(sig, "utf8").trim(), url } },
+            }, null, 2));
+          ' "$msi.sig" "$version" "$MAJ_ADRESSE/$nom"
+          printf 'Options -Indexes\n<Files "latest.json">\n  Header set Cache-Control "no-cache"\n</Files>\n' > .htaccess
+          envoyer() { curl --fail --silent --show-error --ssl-reqd --ftp-create-dirs --user "$FTP_UTILISATEUR:$FTP_MOT_DE_PASSE" -T "$1" "ftp://$FTP_HOTE/$2"; }
+          envoyer "envoi-$nom" "$nom"
+          envoyer .htaccess .htaccess
+          envoyer latest.json latest.json   # en dernier : la version n'est annoncée qu'une fois le .msi en ligne
+          echo "Version $version publiée : $MAJ_ADRESSE/latest.json"
