@@ -1,0 +1,62 @@
+# Comptabilité
+
+App de bureau pour travailleur autonome au Québec, qui remplace QuickBooks Online : factures, dépenses et
+reçus, TPS/TVQ selon la méthode rapide, acomptes, rapports pour la déclaration (T2125 / TP-80). Tout reste sur
+l'ordinateur ; aucun serveur, aucun abonnement. Les sauvegardes vont dans Google Drive.
+
+Référence : le cahier des charges et les maquettes (projet Claude « Comptabilité »).
+
+## Pile
+
+| Couche | Choix |
+|---|---|
+| Coquille | Tauri 2 (Rust), installateur `.msi` |
+| Interface | Svelte 5 + TypeScript, Tailwind 4, icônes Lucide, police Inter |
+| Base | SQLite (un fichier), montants en cents, taux en « pcm » (pour cent mille) |
+| Import QuickBooks | Script Python unique (`outils/import-qb`) |
+
+## Organisation
+
+```
+src/                    interface (Svelte)
+  ecrans/               un fichier par écran
+  lib/                  appels au cœur Rust, formats (argent, %, dates), composants
+src-tauri/
+  migrations/           schéma de la base (seule définition, partagée avec le script d'import)
+  src/                  base, paramètres, sauvegardes, historique, corbeille, commandes
+outils/import-qb/       import de l'historique QuickBooks + mode d'emploi
+outils/analyse-qb/      scripts d'analyse de l'export (mémoire)
+docs/build.yml          workflow GitHub Actions à copier dans .github/workflows/
+```
+
+Dossier de données (choisi au premier lancement, jamais dans un dossier synchronisé) :
+
+```
+%USERPROFILE%\Compta\
+  compta.sqlite
+  Pièces jointes\AAAA\...      reçus ; Factures QB\ pour les PDF d'origine
+  Pièces jointes\À classer\
+  Import QB\                    export d'origine, rapports de contrôle
+```
+
+## Développement
+
+```
+npm install
+npm run tauri dev        # app en mode développement
+npm test                 # tests de l'interface (formats)
+npm run check            # vérification TypeScript / Svelte
+cd src-tauri && cargo test
+python -m unittest discover outils/import-qb
+```
+
+## Avancement (v1 en six lots)
+
+1. **Fondations + import QB** — base et migrations, Paramètres (année fiscale, entreprise et factures, sauvegarde,
+   apparence, corbeille), sauvegardes automatiques avec rotation, historique par transaction, corbeille 30 jours ;
+   script d'import QuickBooks avec rapport de contrôle. *Fait.*
+2. Consultation : listes des factures, dépenses et contacts, filtres, recherche, PDF et reçus.
+3. Dépenses : saisie, glisser-déposer, « Reçus à valider ».
+4. Rapports : état des résultats, bureau à domicile, TPS/TVQ, vérification de l'année, dossier de vérification.
+5. Tableau de bord + acomptes (codes de paiement).
+6. Factures : éditeur, PDF au look QBO, numérotation sans trou.

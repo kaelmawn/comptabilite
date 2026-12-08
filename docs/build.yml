@@ -1,0 +1,48 @@
+# Workflow de compilation : à copier dans .github/workflows/build.yml (le connecteur de Claude ne peut pas
+# écrire dans .github/workflows). À chaque envoi sur main : tests, puis installateur .msi téléchargeable
+# dans l'onglet « Actions » du dépôt (section « Artifacts » de la dernière exécution).
+name: Compilation
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - name: Dépendances système de Tauri
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: npm install
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: cargo test
+        working-directory: src-tauri
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install openpyxl && python -m unittest discover outils/import-qb
+
+  installateur:
+    needs: tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: npm install
+      - run: npx tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Comptabilite-installateur
+          path: src-tauri/target/release/bundle/msi/*.msi
