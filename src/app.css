@@ -1,0 +1,110 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* Mode sombre piloté par la classe .dark sur <html> (clair / sombre / selon Windows). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Direction visuelle « moderne » (cahier des charges) : esprit Linear / Stripe / Notion. */
+:root {
+  --fond: #f7f7f8;
+  --carte: #ffffff;
+  --contour: #ececef;
+  --texte: #18181b;
+  --texte-doux: #71717a;
+  --accent: #4f46e5;
+  --accent-doux: #eef2ff;
+  --principal: #18181b;
+  --sur-principal: #ffffff;
+  --survol: #f4f4f5;
+  --succes: #15803d;
+  --succes-doux: #f0fdf4;
+  --alerte: #b45309;
+  --alerte-doux: #fffbeb;
+  --danger: #b91c1c;
+  --danger-doux: #fef2f2;
+  --ombre: 0 1px 2px rgb(24 24 27 / 0.04), 0 1px 3px rgb(24 24 27 / 0.06);
+  color-scheme: light;
+}
+
+.dark {
+  --fond: #0b0b0f;
+  --carte: #16161d;
+  --contour: #26262e;
+  --texte: #f4f4f5;
+  --texte-doux: #a1a1aa;
+  --accent: #818cf8;
+  --accent-doux: #1e1b4b;
+  --principal: #f4f4f5;
+  --sur-principal: #18181b;
+  --survol: #1f1f27;
+  --succes: #4ade80;
+  --succes-doux: #052e16;
+  --alerte: #fbbf24;
+  --alerte-doux: #2a1d05;
+  --danger: #f87171;
+  --danger-doux: #2b0b0b;
+  --ombre: 0 1px 2px rgb(0 0 0 / 0.3);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --color-fond: var(--fond);
+  --color-carte: var(--carte);
+  --color-contour: var(--contour);
+  --color-texte: var(--texte);
+  --color-doux: var(--texte-doux);
+  --color-accent: var(--accent);
+  --color-accent-doux: var(--accent-doux);
+  --color-principal: var(--principal);
+  --color-sur-principal: var(--sur-principal);
+  --color-survol: var(--survol);
+  --color-succes: var(--succes);
+  --color-succes-doux: var(--succes-doux);
+  --color-alerte: var(--alerte);
+  --color-alerte-doux: var(--alerte-doux);
+  --color-danger: var(--danger);
+  --color-danger-doux: var(--danger-doux);
+  --shadow-carte: var(--ombre);
+  --radius-carte: 16px;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  background: var(--fond);
+  color: var(--texte);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Chiffres alignés dans les montants et les tableaux. */
+.chiffres {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus toujours visible au clavier. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* « Réduire les animations » (réglage de l'app ou de Windows). */
+.animations-reduites *,
+.animations-reduites *::before,
+.animations-reduites *::after {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

@@ -1,0 +1,78 @@
+<script lang="ts">
+  import { ChartColumn, FileText, LayoutDashboard, Receipt, Settings, X } from "@lucide/svelte";
+  import { api, type EtatApp } from "./lib/api";
+  import { apparence, appliquer, type Theme } from "./lib/apparence.svelte";
+  import { messages, retirer } from "./lib/messages.svelte";
+  import AVenir from "./ecrans/AVenir.svelte";
+  import Parametres from "./ecrans/Parametres.svelte";
+  import PremierLancement from "./ecrans/PremierLancement.svelte";
+
+  type Ecran = "accueil" | "factures" | "depenses" | "rapports" | "parametres";
+  const navigation: { id: Ecran; libelle: string; icone: typeof Settings; lot: string }[] = [
+    { id: "accueil", libelle: "Tableau de bord", icone: LayoutDashboard, lot: "lot 5" },
+    { id: "factures", libelle: "Factures", icone: FileText, lot: "lot 2 (consultation) et au lot 6 (création)" },
+    { id: "depenses", libelle: "Dépenses", icone: Receipt, lot: "lot 2 (consultation) et au lot 3 (saisie)" },
+    { id: "rapports", libelle: "Rapports", icone: ChartColumn, lot: "lot 4" },
+    { id: "parametres", libelle: "Paramètres", icone: Settings, lot: "" },
+  ];
+
+  let etat = $state<EtatApp | null>(null);
+  let ecran = $state<Ecran>("accueil");
+
+  async function demarrer() {
+    etat = await api.etatApp();
+    if (etat.dossier) {
+      const p = await api.parametres();
+      apparence.theme = (p["apparence.theme"] as Theme) || "systeme";
+      apparence.animationsReduites = p["apparence.animations_reduites"] === "1";
+    }
+    appliquer();
+  }
+  $effect(() => { demarrer(); });
+
+  const courant = $derived(navigation.find((n) => n.id === ecran)!);
+</script>
+
+{#if etat && !etat.dossier}
+  <PremierLancement propose={etat.dossier_propose} erreurInitiale={etat.erreur} termine={demarrer} />
+{:else if etat?.dossier}
+  <div class="flex h-full">
+    <nav aria-label="Navigation principale" class="flex w-60 shrink-0 flex-col gap-1 border-r border-contour px-3 py-5">
+      <p class="mb-4 px-3 text-sm font-semibold">Comptabilité</p>
+      {#each navigation as n (n.id)}
+        {@const Icone = n.icone}
+        <button
+          onclick={() => (ecran = n.id)}
+          aria-current={ecran === n.id ? "page" : undefined}
+          class="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150 {ecran === n.id
+            ? 'bg-carte font-medium text-texte shadow-carte'
+            : 'text-doux hover:bg-survol hover:text-texte'}"
+        >
+          <Icone size={18} aria-hidden="true" />
+          {n.libelle}
+        </button>
+      {/each}
+    </nav>
+    <main class="min-w-0 flex-1 overflow-y-auto px-10 py-8">
+      {#if ecran === "parametres"}
+        <Parametres dossier={etat.dossier} />
+      {:else}
+        {#key ecran}<AVenir titre={courant.libelle} lot={courant.lot} />{/key}
+      {/if}
+    </main>
+  </div>
+{/if}
+
+<div class="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex flex-col items-center gap-2" aria-live="polite">
+  {#each messages as m (m.id)}
+    <div class="pointer-events-auto flex min-h-11 items-center gap-3 rounded-xl px-4 text-sm shadow-lg {m.ton === 'erreur'
+      ? 'bg-danger text-white'
+      : 'bg-principal text-sur-principal'}" role={m.ton === "erreur" ? "alert" : "status"}>
+      <span>{m.texte}</span>
+      {#if m.action}
+        <button class="font-semibold underline-offset-2 hover:underline" onclick={() => { m.action!.faire(); retirer(m.id); }}>{m.action.libelle}</button>
+      {/if}
+      <button class="-mr-1 rounded p-1 opacity-70 hover:opacity-100" aria-label="Fermer" onclick={() => retirer(m.id)}><X size={14} /></button>
+    </div>
+  {/each}
+</div>
