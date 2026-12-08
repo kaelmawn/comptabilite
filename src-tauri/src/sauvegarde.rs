@@ -71,6 +71,8 @@ pub struct Resume {
     pub fichier: String,
     pub taille: u64,
     pub pieces_copiees: usize,
+    /// Fichiers joints inscrits dans la base mais absents du dossier de données (non sauvegardés).
+    pub pieces_manquantes: usize,
     pub copies_supprimees: usize,
 }
 
@@ -78,7 +80,10 @@ pub struct Resume {
 pub fn sauvegarder(conn: &Connection, donnees: &Path, destination: &Path, raison: &str) -> Resultat<Resume> {
     let resultat = faire(conn, donnees, destination);
     let (fichier, taille, ok, message) = match &resultat {
-        Ok(r) => (Some(r.fichier.clone()), Some(r.taille as i64), 1, None),
+        Ok(r) => {
+            let avertissement = (r.pieces_manquantes > 0).then(|| message_manquantes(r.pieces_manquantes));
+            (Some(r.fichier.clone()), Some(r.taille as i64), 1, avertissement)
+        }
         Err(e) => (None, None, 0, Some(e.to_string())),
     };
     conn.execute(
@@ -110,7 +115,7 @@ fn faire(conn: &Connection, donnees: &Path, destination: &Path) -> Resultat<Resu
     fs::rename(&partiel, &cible)?;
     let taille = fs::metadata(&cible)?.len();
 
-    let pieces_copiees = copier_pieces(conn, donnees, destination)?;
+    let (pieces_copiees, pieces_manquantes) = copier_pieces(conn, donnees, destination)?;
 
     let copies: Vec<(String, NaiveDateTime)> = fs::read_dir(destination)?
         .filter_map(|e| e.ok())
@@ -127,22 +132,32 @@ fn faire(conn: &Connection, donnees: &Path, destination: &Path) -> Resultat<Resu
         fichier: cible.file_name().unwrap().to_string_lossy().to_string(),
         taille,
         pieces_copiees,
+        pieces_manquantes,
         copies_supprimees: vieilles.len(),
     })
 }
 
+pub fn message_manquantes(n: usize) -> String {
+    format!(
+        "{n} fichier(s) joint(s) introuvable(s) dans le dossier de données : non sauvegardé(s). \
+         Vérifiez que le dossier « {DOSSIER_PJ} » n'a pas été renommé ou déplacé."
+    )
+}
+
 /// Copie en miroir les pièces jointes pas encore sauvegardées (chemin relatif identique). N'efface jamais rien.
-fn copier_pieces(conn: &Connection, donnees: &Path, destination: &Path) -> Resultat<usize> {
+/// Renvoie (fichiers copiés, fichiers introuvables). Un fichier introuvable reste à copier à la prochaine fois.
+fn copier_pieces(conn: &Connection, donnees: &Path, destination: &Path) -> Resultat<(usize, usize)> {
     let a_copier: Vec<(i64, String)> = conn
         .prepare("SELECT id, chemin FROM pieces_jointes WHERE sauvegarde = 0")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;
-    let mut n = 0;
+    let (mut n, mut manquantes) = (0, 0);
     for (id, chemin) in a_copier {
         let source = donnees.join(&chemin);
         let cible = destination.join(&chemin);
         if !source.exists() {
-            continue; // signalé ailleurs (« Vérifier l'année ») ; la sauvegarde ne bloque pas pour ça
+            manquantes += 1; // signalé dans l'état de la sauvegarde ; la sauvegarde de la base, elle, est faite
+            continue;
         }
         let deja = fs::metadata(&cible).map(|m| m.len()).ok() == fs::metadata(&source).map(|m| m.len()).ok();
         if !deja {
@@ -154,13 +169,15 @@ fn copier_pieces(conn: &Connection, donnees: &Path, destination: &Path) -> Resul
         }
         conn.execute("UPDATE pieces_jointes SET sauvegarde = 1 WHERE id = ?", [id])?;
     }
-    Ok(n)
+    Ok((n, manquantes))
 }
 
 #[derive(Debug, Serialize)]
 pub struct Etat {
     pub derniere_reussie: Option<String>,
     pub derniere_erreur: Option<String>,
+    /// Avertissement de la dernière sauvegarde réussie (ex. fichiers joints introuvables).
+    pub avertissement: Option<String>,
     pub jours_depuis: Option<i64>,
 }
 
@@ -176,10 +193,18 @@ pub fn etat(conn: &Connection) -> Resultat<Etat> {
             |r| r.get(0),
         )
         .optional()?;
+    let avertissement: Option<String> = conn
+        .query_row(
+            "SELECT message FROM sauvegardes WHERE ok = 1 ORDER BY quand DESC, id DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
     let jours = derniere.as_deref().and_then(|d| NaiveDateTime::parse_from_str(d, "%Y-%m-%dT%H:%M:%S").ok()).map(
         |d| (Local::now().naive_local() - d).num_days(),
     );
-    Ok(Etat { derniere_reussie: derniere, derniere_erreur: erreur, jours_depuis: jours })
+    Ok(Etat { derniere_reussie: derniere, derniere_erreur: erreur, avertissement, jours_depuis: jours })
 }
 
 /// Vrai si la dernière sauvegarde réussie date de plus de 24 heures (ou s'il n'y en a jamais eu).
@@ -301,9 +326,24 @@ mod tests {
         assert!(drive.join("Pièces jointes/2026/recu.pdf").exists());
         assert!(!quotidienne_due(&conn).unwrap());
         assert_eq!(copies(&drive).unwrap().len(), 1);
+        assert_eq!(r.pieces_manquantes, 0);
+        assert!(etat(&conn).unwrap().avertissement.is_none());
         // Une deuxième sauvegarde ne recopie pas la pièce.
         let r2 = sauvegarder(&conn, &donnees, &drive, "manuelle").unwrap();
         assert_eq!(r2.pieces_copiees, 0);
+        // Un fichier joint introuvable est signalé (et reste à copier la prochaine fois).
+        conn.execute(
+            "INSERT INTO pieces_jointes (chemin, nom_origine, empreinte, taille) VALUES ('Pièces jointes/2026/absent.pdf','absent.pdf','y',4)",
+            [],
+        )
+        .unwrap();
+        let r3 = sauvegarder(&conn, &donnees, &drive, "manuelle").unwrap();
+        assert_eq!(r3.pieces_manquantes, 1);
+        assert!(etat(&conn).unwrap().avertissement.unwrap().starts_with("1 fichier"));
+        fs::write(donnees.join("Pièces jointes/2026/absent.pdf"), b"%PDF").unwrap();
+        let r4 = sauvegarder(&conn, &donnees, &drive, "manuelle").unwrap();
+        assert_eq!((r4.pieces_copiees, r4.pieces_manquantes), (1, 0));
+        assert!(etat(&conn).unwrap().avertissement.is_none());
         assert!(etat(&conn).unwrap().derniere_reussie.is_some());
         // Dossier refusé : à l'intérieur du dossier de données.
         assert!(sauvegarder(&conn, &donnees, &donnees.join("x"), "manuelle").is_err());
