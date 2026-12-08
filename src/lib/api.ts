@@ -27,10 +27,17 @@ export type AnneeFiscale = {
 export type EtatSauvegarde = {
   derniere_reussie: string | null;
   derniere_erreur: string | null;
+  avertissement: string | null;
   jours_depuis: number | null;
 };
 export type Copie = { fichier: string; quand: string; taille: number };
-export type ResumeSauvegarde = { fichier: string; taille: number; pieces_copiees: number; copies_supprimees: number };
+export type ResumeSauvegarde = {
+  fichier: string;
+  taille: number;
+  pieces_copiees: number;
+  pieces_manquantes: number;
+  copies_supprimees: number;
+};
 export type ElementCorbeille = {
   entite: "facture" | "depense";
   id: number;
