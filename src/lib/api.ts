@@ -30,6 +30,7 @@ export type EtatSauvegarde = {
   avertissement: string | null;
   jours_depuis: number | null;
 };
+export type InfoMaj = { actuelle: string; active: boolean; disponible: string | null; notes: string | null };
 export type Copie = { fichier: string; quand: string; taille: number };
 export type ResumeSauvegarde = {
   fichier: string;
@@ -72,6 +73,8 @@ export const api = {
   creerAnnee: (annee: number) => invoke<AnneeFiscale>("annee_creer", { annee }),
   sauvegarder: () => invoke<ResumeSauvegarde>("sauvegarde_maintenant"),
   etatSauvegarde: () => invoke<EtatSauvegarde>("sauvegarde_etat"),
+  verifierMaj: () => invoke<InfoMaj>("maj_verifier"),
+  installerMaj: () => invoke<void>("maj_installer"),
   copies: () => invoke<Copie[]>("sauvegarde_copies"),
   restaurerCopie: (fichier: string) => invoke<string>("sauvegarde_restaurer", { fichier }),
   versions: (entite: "facture" | "depense", id: number) => invoke<Version[]>("versions_lister", { entite, id }),

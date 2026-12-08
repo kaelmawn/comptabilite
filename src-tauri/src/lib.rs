@@ -7,6 +7,7 @@ pub mod corbeille;
 pub mod db;
 pub mod erreur;
 pub mod historique;
+pub mod maj;
 pub mod parametres;
 pub mod sauvegarde;
 
@@ -273,6 +274,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Etat::default())
         .setup(|app| {
             // Sauvegarde quotidienne si l'app reste ouverte : vérifiée toutes les 30 minutes.
@@ -318,6 +320,8 @@ pub fn run() {
             corbeille_supprimer,
             corbeille_restaurer,
             apercu,
+            maj::maj_verifier,
+            maj::maj_installer,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de l'app");
