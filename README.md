@@ -26,7 +26,7 @@ src-tauri/
   src/                  base, paramètres, sauvegardes, historique, corbeille, commandes
 outils/import-qb/       import de l'historique QuickBooks + mode d'emploi
 outils/analyse-qb/      scripts d'analyse de l'export (mémoire)
-docs/build.yml          workflow GitHub Actions à copier dans .github/workflows/
+.github/workflows/      compilation : tests, puis installateur .msi (onglet « Actions », section « Artifacts »)
 ```
 
 Dossier de données (choisi au premier lancement, jamais dans un dossier synchronisé) :
