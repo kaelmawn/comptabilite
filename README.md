@@ -27,6 +27,7 @@ src-tauri/
 outils/import-qb/       import de l'historique QuickBooks + mode d'emploi
 outils/analyse-qb/      scripts d'analyse de l'export (mémoire)
 .github/workflows/      compilation : tests, puis installateur .msi (onglet « Actions », section « Artifacts »)
+                        et, si les secrets sont définis, envoi signé de la mise à jour par FTP
 ```
 
 Dossier de données (choisi au premier lancement, jamais dans un dossier synchronisé) :
@@ -60,3 +61,16 @@ python -m unittest discover outils/import-qb
 4. Rapports : état des résultats, bureau à domicile, TPS/TVQ, vérification de l'année, dossier de vérification.
 5. Tableau de bord + acomptes (codes de paiement).
 6. Factures : éditeur, PDF au look QBO, numérotation sans trou.
+
+## Mises à jour
+
+L'app vérifie au démarrage un fichier `latest.json` et propose d'installer une version plus récente,
+après en avoir vérifié la signature. L'adresse et la clé publique sont données à la compilation
+(variables `COMPTA_MAJ_URL` et `COMPTA_MAJ_CLE`) : le dépôt n'en contient aucune, et une compilation
+sans elles ne cherche jamais de mise à jour. Pour publier vos propres mises à jour :
+
+1. `npx tauri signer generate -w comptabilite-maj.key` (gardez la clé privée et son mot de passe en lieu sûr :
+   sans eux, les copies installées ne peuvent plus être mises à jour).
+2. Créez un accès FTP vers un dossier servi en HTTPS.
+3. Ajoutez les secrets du dépôt listés en tête de `.github/workflows/build.yml`.
+4. Augmentez la version (`package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`) à chaque publication.

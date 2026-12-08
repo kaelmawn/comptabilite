@@ -1,10 +1,11 @@
 <script lang="ts">
   import { ask, open } from "@tauri-apps/plugin-dialog";
   import { openPath, openUrl } from "@tauri-apps/plugin-opener";
-  import { CircleAlert, CircleCheck, ExternalLink, FolderOpen, Monitor, Moon, RotateCcw, Sun, Trash2 } from "@lucide/svelte";
+  import { CircleAlert, CircleCheck, Download, ExternalLink, FolderOpen, Monitor, Moon, RefreshCw, RotateCcw, Sun, Trash2 } from "@lucide/svelte";
   import { api, messageErreur, type AnneeFiscale, type Copie, type ElementCorbeille, type EtatSauvegarde } from "../lib/api";
   import { apparence, appliquer, type Theme } from "../lib/apparence.svelte";
   import { argent, date, lireArgent, lirePourcent, pourcentChamp, taille } from "../lib/format";
+  import { installerMaj, maj, verifierMaj } from "../lib/maj.svelte";
   import { afficher } from "../lib/messages.svelte";
   import Bouton from "../lib/ui/Bouton.svelte";
   import Carte from "../lib/ui/Carte.svelte";
@@ -28,11 +29,11 @@
     ]);
     if (anneeChoisie === null && annees.length) anneeChoisie = annees[0].annee;
   }
-  $effect(() => { charger(); });
+  $effect(() => { charger(); if (!maj.info) verifierMaj(true); });
 
   const sections = [
     ["annee", "Année fiscale"], ["entreprise", "Entreprise et factures"], ["sauvegarde", "Sauvegarde"],
-    ["apparence", "Apparence"], ["corbeille", "Corbeille"],
+    ["apparence", "Apparence"], ["corbeille", "Corbeille"], ["maj", "Mises à jour"],
   ] as const;
 
   // Paramètres simples ------------------------------------------------------------------------
@@ -79,7 +80,7 @@
 
   function valeurAnnee(a: AnneeFiscale, c: ChampAnnee): string {
     const v = a[c.cle] as number;
-    return c.sorte === "pcm" ? pourcentChamp(v) : argent(v).replace(/ \$$/, "");
+    return c.sorte === "pcm" ? pourcentChamp(v) : argent(v).replace(/\s\$$/, "");
   }
 
   async function modifierAnnee(c: ChampAnnee, texte: string) {
@@ -268,7 +269,7 @@
       <div class="mt-6 grid grid-cols-1 gap-x-6 gap-y-5 border-t border-contour pt-6 sm:grid-cols-2">
         <Champ libelle="Activité par défaut" valeur={p["factures.activite_defaut"] ?? ""} enregistrer={(t) => ecrire("factures.activite_defaut", t)} />
         <Champ libelle="Taux horaire par défaut" inputmode="decimal" suffixe="$"
-          valeur={p["factures.taux_defaut_cents"] ? argent(Number(p["factures.taux_defaut_cents"])).replace(/ \$$/, "") : ""}
+          valeur={p["factures.taux_defaut_cents"] ? argent(Number(p["factures.taux_defaut_cents"])).replace(/\s\$$/, "") : ""}
           enregistrer={(t) => ecrireArgent("factures.taux_defaut_cents", t)} />
         <Champ libelle="Conditions de paiement" valeur={p["factures.conditions"] ?? ""} enregistrer={(t) => ecrire("factures.conditions", t)} />
         <Champ libelle="Prochain numéro de facture" inputmode="numeric" valeur={p["factures.prochain_numero"] ?? ""}
@@ -383,6 +384,44 @@
           {/each}
         </ul>
       {/if}
+    </Carte>
+
+    <!-- Mises à jour -->
+    <Carte id="maj" titre="Mises à jour" description="L'app vérifie au démarrage s'il existe une nouvelle version. Chaque mise à jour est signée et vérifiée avant l'installation.">
+      {#snippet actions()}
+        {#if maj.info?.active}
+          <Bouton onclick={() => verifierMaj()} disabled={maj.verification || maj.installation}>
+            <RefreshCw size={16} aria-hidden="true" /> {maj.verification ? "Vérification…" : "Vérifier maintenant"}
+          </Bouton>
+        {/if}
+      {/snippet}
+
+      {#if maj.erreur}
+        <div class="mb-5 flex items-start gap-3 rounded-xl bg-danger-doux p-4 text-sm" role="alert">
+          <CircleAlert size={18} class="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
+          <span>Impossible de vérifier : {maj.erreur}</span>
+        </div>
+      {:else if maj.info?.disponible}
+        <div class="mb-5 flex items-center gap-3 rounded-xl bg-alerte-doux p-4 text-sm" role="status">
+          <Download size={18} class="shrink-0 text-alerte" aria-hidden="true" />
+          <span class="flex-1">La version {maj.info.disponible} est disponible.</span>
+          <Bouton variante="principal" onclick={installerMaj} disabled={maj.installation}>{maj.installation ? "Téléchargement…" : "Installer"}</Bouton>
+        </div>
+      {:else if maj.info?.active}
+        <div class="mb-5 flex items-center gap-3 rounded-xl bg-succes-doux p-4 text-sm" role="status">
+          <CircleCheck size={18} class="shrink-0 text-succes" aria-hidden="true" />
+          Vous avez la dernière version.
+        </div>
+      {/if}
+
+      <dl class="grid grid-cols-[160px_1fr] gap-x-4 gap-y-3 text-sm">
+        <dt class="text-doux">Version installée</dt>
+        <dd class="chiffres">{maj.info?.actuelle ?? "…"}</dd>
+        {#if maj.info && !maj.info.active}
+          <dt class="text-doux">Vérification</dt>
+          <dd>Désactivée dans cette copie (compilée sans adresse de mise à jour).</dd>
+        {/if}
+      </dl>
     </Carte>
   </div>
 </div>

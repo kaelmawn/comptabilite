@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { ChartColumn, FileText, LayoutDashboard, Receipt, Settings, X } from "@lucide/svelte";
+  import { ChartColumn, Download, FileText, LayoutDashboard, Receipt, Settings, X } from "@lucide/svelte";
   import { api, type EtatApp } from "./lib/api";
   import { apparence, appliquer, type Theme } from "./lib/apparence.svelte";
+  import { installerMaj, maj, verifierMaj } from "./lib/maj.svelte";
   import { messages, retirer } from "./lib/messages.svelte";
   import AVenir from "./ecrans/AVenir.svelte";
   import Parametres from "./ecrans/Parametres.svelte";
@@ -27,6 +28,7 @@
       apparence.animationsReduites = p["apparence.animations_reduites"] === "1";
     }
     appliquer();
+    if (etat.dossier) setTimeout(() => verifierMaj(true), 3000);
   }
   $effect(() => { demarrer(); });
 
@@ -52,6 +54,16 @@
           {n.libelle}
         </button>
       {/each}
+      {#if maj.info?.disponible}
+        <div class="mt-auto rounded-xl border border-contour bg-carte p-3 text-sm shadow-carte" role="status">
+          <p class="font-medium">Version {maj.info.disponible} disponible</p>
+          <p class="mt-0.5 text-xs text-doux">Vous avez la {maj.info.actuelle}.</p>
+          <button onclick={installerMaj} disabled={maj.installation}
+            class="mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-principal px-3 font-medium text-sur-principal transition-opacity duration-150 hover:opacity-90 disabled:opacity-60">
+            <Download size={16} aria-hidden="true" /> {maj.installation ? "Téléchargement…" : "Installer"}
+          </button>
+        </div>
+      {/if}
     </nav>
     <main class="min-w-0 flex-1 overflow-y-auto px-10 py-8">
       {#if ecran === "parametres"}
