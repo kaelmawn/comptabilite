@@ -79,7 +79,7 @@
 
   function valeurAnnee(a: AnneeFiscale, c: ChampAnnee): string {
     const v = a[c.cle] as number;
-    return c.sorte === "pcm" ? pourcentChamp(v) : argent(v).replace(/ \$$/, "");
+    return c.sorte === "pcm" ? pourcentChamp(v) : argent(v).replace(/ \$$/, "");
   }
 
   async function modifierAnnee(c: ChampAnnee, texte: string) {
@@ -127,7 +127,11 @@
     sauvegardeEnCours = true;
     try {
       const r = await api.sauvegarder();
-      afficher(`Sauvegarde faite (${taille(r.taille)}${r.pieces_copiees ? `, ${r.pieces_copiees} fichier(s) copié(s)` : ""}).`);
+      if (r.pieces_manquantes) {
+        afficher(`Base sauvegardée, mais ${r.pieces_manquantes} fichier(s) joint(s) introuvable(s) : voir l'encadré.`, { ton: "erreur", duree: 8000 });
+      } else {
+        afficher(`Sauvegarde faite (${taille(r.taille)}${r.pieces_copiees ? `, ${r.pieces_copiees} fichier(s) copié(s)` : ""}).`);
+      }
       [etatSauv, copies] = await Promise.all([api.etatSauvegarde(), api.copies()]);
     } catch (e) {
       afficher(messageErreur(e), { ton: "erreur" });
@@ -264,7 +268,7 @@
       <div class="mt-6 grid grid-cols-1 gap-x-6 gap-y-5 border-t border-contour pt-6 sm:grid-cols-2">
         <Champ libelle="Activité par défaut" valeur={p["factures.activite_defaut"] ?? ""} enregistrer={(t) => ecrire("factures.activite_defaut", t)} />
         <Champ libelle="Taux horaire par défaut" inputmode="decimal" suffixe="$"
-          valeur={p["factures.taux_defaut_cents"] ? argent(Number(p["factures.taux_defaut_cents"])).replace(/ \$$/, "") : ""}
+          valeur={p["factures.taux_defaut_cents"] ? argent(Number(p["factures.taux_defaut_cents"])).replace(/ \$$/, "") : ""}
           enregistrer={(t) => ecrireArgent("factures.taux_defaut_cents", t)} />
         <Champ libelle="Conditions de paiement" valeur={p["factures.conditions"] ?? ""} enregistrer={(t) => ecrire("factures.conditions", t)} />
         <Champ libelle="Prochain numéro de facture" inputmode="numeric" valeur={p["factures.prochain_numero"] ?? ""}
@@ -290,6 +294,14 @@
           <div class="mb-5 flex items-start gap-3 rounded-xl bg-danger-doux p-4 text-sm" role="alert">
             <CircleAlert size={18} class="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
             <span>La dernière sauvegarde a échoué : {etatSauv.derniere_erreur}</span>
+          </div>
+        {:else if etatSauv.avertissement}
+          <div class="mb-5 flex items-start gap-3 rounded-xl bg-alerte-doux p-4 text-sm" role="alert">
+            <CircleAlert size={18} class="mt-0.5 shrink-0 text-alerte" aria-hidden="true" />
+            <div>
+              <p>Dernière sauvegarde : {date(etatSauv.derniere_reussie, { heure: true })}. La base est sauvegardée, mais :</p>
+              <p class="mt-1 text-doux">{etatSauv.avertissement}</p>
+            </div>
           </div>
         {:else if etatSauv.derniere_reussie}
           <div class="mb-5 flex items-center gap-3 rounded-xl p-4 text-sm {(etatSauv.jours_depuis ?? 0) > 7 ? 'bg-alerte-doux' : 'bg-succes-doux'}" role="status">
