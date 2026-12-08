@@ -13,6 +13,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Un nouvel envoi annule la compilation précédente encore en cours : seule la plus récente est publiée.
+concurrency:
+  group: compilation
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -89,7 +94,7 @@ jobs:
               platforms: { "windows-x86_64": { signature: fs.readFileSync(sig, "utf8").trim(), url } },
             }, null, 2));
           ' "$msi.sig" "$version" "$MAJ_ADRESSE/$nom"
-          printf 'Options -Indexes\n<Files "latest.json">\n  Header set Cache-Control "no-cache"\n</Files>\n' > .htaccess
+          printf 'Options -Indexes\n<IfModule mod_headers.c>\n  <Files "latest.json">\n    Header set Cache-Control "no-cache"\n  </Files>\n</IfModule>\n' > .htaccess
           envoyer() { curl --fail --silent --show-error --ssl-reqd --ftp-create-dirs --user "$FTP_UTILISATEUR:$FTP_MOT_DE_PASSE" -T "$1" "ftp://$FTP_HOTE/$2"; }
           envoyer "envoi-$nom" "$nom"
           envoyer .htaccess .htaccess
