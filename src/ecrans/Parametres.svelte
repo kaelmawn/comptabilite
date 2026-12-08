@@ -79,7 +79,7 @@
 
   function valeurAnnee(a: AnneeFiscale, c: ChampAnnee): string {
     const v = a[c.cle] as number;
-    return c.sorte === "pcm" ? pourcentChamp(v) : argent(v).replace(/ \$$/, "");
+    return c.sorte === "pcm" ? pourcentChamp(v) : argent(v).replace(/ \$$/, "");
   }
 
   async function modifierAnnee(c: ChampAnnee, texte: string) {
@@ -268,7 +268,7 @@
       <div class="mt-6 grid grid-cols-1 gap-x-6 gap-y-5 border-t border-contour pt-6 sm:grid-cols-2">
         <Champ libelle="Activité par défaut" valeur={p["factures.activite_defaut"] ?? ""} enregistrer={(t) => ecrire("factures.activite_defaut", t)} />
         <Champ libelle="Taux horaire par défaut" inputmode="decimal" suffixe="$"
-          valeur={p["factures.taux_defaut_cents"] ? argent(Number(p["factures.taux_defaut_cents"])).replace(/ \$$/, "") : ""}
+          valeur={p["factures.taux_defaut_cents"] ? argent(Number(p["factures.taux_defaut_cents"])).replace(/ \$$/, "") : ""}
           enregistrer={(t) => ecrireArgent("factures.taux_defaut_cents", t)} />
         <Champ libelle="Conditions de paiement" valeur={p["factures.conditions"] ?? ""} enregistrer={(t) => ecrire("factures.conditions", t)} />
         <Champ libelle="Prochain numéro de facture" inputmode="numeric" valeur={p["factures.prochain_numero"] ?? ""}
