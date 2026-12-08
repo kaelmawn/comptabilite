@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { getVersion } from "@tauri-apps/api/app";
   import { ask, open } from "@tauri-apps/plugin-dialog";
   import { openPath, openUrl } from "@tauri-apps/plugin-opener";
   import { CircleAlert, CircleCheck, Download, ExternalLink, FolderOpen, Monitor, Moon, RefreshCw, RotateCcw, Sun, Trash2 } from "@lucide/svelte";
@@ -20,6 +22,7 @@
   let copies = $state<Copie[]>([]);
   let corbeille = $state<ElementCorbeille[]>([]);
   let sauvegardeEnCours = $state(false);
+  let version = $state("");
 
   const annee = $derived(annees.find((a) => a.annee === anneeChoisie) ?? null);
 
@@ -29,7 +32,11 @@
     ]);
     if (anneeChoisie === null && annees.length) anneeChoisie = annees[0].annee;
   }
-  $effect(() => { charger(); if (!maj.info) verifierMaj(true); });
+  $effect(() => {
+    charger();
+    getVersion().then((v) => (version = v));
+    untrack(() => { if (!maj.info && !maj.verification) verifierMaj(); });
+  });
 
   const sections = [
     ["annee", "Année fiscale"], ["entreprise", "Entreprise et factures"], ["sauvegarde", "Sauvegarde"],
@@ -389,7 +396,7 @@
     <!-- Mises à jour -->
     <Carte id="maj" titre="Mises à jour" description="L'app vérifie au démarrage s'il existe une nouvelle version. Chaque mise à jour est signée et vérifiée avant l'installation.">
       {#snippet actions()}
-        {#if maj.info?.active}
+        {#if maj.info?.active !== false}
           <Bouton onclick={() => verifierMaj()} disabled={maj.verification || maj.installation}>
             <RefreshCw size={16} aria-hidden="true" /> {maj.verification ? "Vérification…" : "Vérifier maintenant"}
           </Bouton>
@@ -399,7 +406,7 @@
       {#if maj.erreur}
         <div class="mb-5 flex items-start gap-3 rounded-xl bg-danger-doux p-4 text-sm" role="alert">
           <CircleAlert size={18} class="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
-          <span>Impossible de vérifier : {maj.erreur}</span>
+          <span>Impossible de vérifier : {maj.erreur.replace(/^Mise à jour : /, "")}</span>
         </div>
       {:else if maj.info?.disponible}
         <div class="mb-5 flex items-center gap-3 rounded-xl bg-alerte-doux p-4 text-sm" role="status">
@@ -416,7 +423,7 @@
 
       <dl class="grid grid-cols-[160px_1fr] gap-x-4 gap-y-3 text-sm">
         <dt class="text-doux">Version installée</dt>
-        <dd class="chiffres">{maj.info?.actuelle ?? "…"}</dd>
+        <dd class="chiffres">{version || "…"}</dd>
         {#if maj.info && !maj.info.active}
           <dt class="text-doux">Vérification</dt>
           <dd>Désactivée dans cette copie (compilée sans adresse de mise à jour).</dd>

@@ -1,4 +1,4 @@
-// Mises à jour : vérifiées au démarrage (sans bruit en cas d'échec) et sur demande dans Paramètres.
+// Mises à jour : vérifiées au démarrage et sur demande dans Paramètres. Une erreur n'est affichée que dans Paramètres.
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api, messageErreur, type InfoMaj } from "./api";
 import { afficher } from "./messages.svelte";
@@ -10,13 +10,13 @@ export const maj = $state<{ info: InfoMaj | null; verification: boolean; install
   erreur: null,
 });
 
-export async function verifierMaj(silencieux = false) {
+export async function verifierMaj() {
   maj.verification = true;
   maj.erreur = null;
   try {
     maj.info = await api.verifierMaj();
   } catch (e) {
-    if (!silencieux) maj.erreur = messageErreur(e);
+    maj.erreur = messageErreur(e);
   } finally {
     maj.verification = false;
   }

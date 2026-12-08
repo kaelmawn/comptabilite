@@ -28,7 +28,7 @@
       apparence.animationsReduites = p["apparence.animations_reduites"] === "1";
     }
     appliquer();
-    if (etat.dossier) setTimeout(() => verifierMaj(true), 3000);
+    if (etat.dossier) setTimeout(() => verifierMaj(), 3000);
   }
   $effect(() => { demarrer(); });
 

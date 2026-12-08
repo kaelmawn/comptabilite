@@ -15,8 +15,19 @@ use tauri_plugin_updater::{Updater, UpdaterExt};
 const URL: Option<&str> = option_env!("COMPTA_MAJ_URL");
 const CLE: Option<&str> = option_env!("COMPTA_MAJ_CLE");
 
-fn erreur(e: impl std::fmt::Display) -> Erreur {
-    Erreur::msg(format!("Mise à jour : {e}"))
+/// Message complet : l'erreur et ses causes (ex. « erreur d'envoi … : certificat invalide »).
+fn erreur<E: std::error::Error>(e: E) -> Erreur {
+    let mut texte = e.to_string();
+    let mut cause = e.source();
+    while let Some(c) = cause {
+        let c_texte = c.to_string();
+        if !texte.contains(&c_texte) {
+            texte.push_str(" : ");
+            texte.push_str(&c_texte);
+        }
+        cause = c.source();
+    }
+    Erreur::msg(format!("Mise à jour : {texte}"))
 }
 
 fn configuree() -> Option<(&'static str, &'static str)> {
@@ -29,9 +40,13 @@ fn configuree() -> Option<(&'static str, &'static str)> {
 fn verificateur(app: &AppHandle) -> Resultat<Option<Updater>> {
     let Some((url, cle)) = configuree() else { return Ok(None) };
     let url = url.parse().map_err(erreur)?;
+    // Certains hébergeurs refusent les requêtes sans « User-Agent ».
+    let agent = format!("Comptabilite/{} (Windows)", app.package_info().version);
     let u = app
         .updater_builder()
         .endpoints(vec![url])
+        .map_err(erreur)?
+        .header("User-Agent", agent)
         .map_err(erreur)?
         .pubkey(cle)
         .timeout(Duration::from_secs(30))
