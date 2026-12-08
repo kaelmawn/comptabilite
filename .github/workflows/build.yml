@@ -1,6 +1,3 @@
-# Workflow de compilation : à copier dans .github/workflows/build.yml (le connecteur de Claude ne peut pas
-# écrire dans .github/workflows). À chaque envoi sur main : tests, puis installateur .msi téléchargeable
-# dans l'onglet « Actions » du dépôt (section « Artifacts » de la dernière exécution).
 name: Compilation
 
 on:
@@ -44,5 +41,5 @@ jobs:
       - run: npx tauri build
       - uses: actions/upload-artifact@v7
         with:
-          name: Comptabilite-installateur
           path: src-tauri/target/release/bundle/msi/*.msi
+          archive: false
