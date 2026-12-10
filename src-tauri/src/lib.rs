@@ -1,8 +1,9 @@
 //! App de comptabilité — cœur Rust (Tauri 2).
 //!
 //! Lot 1 : base SQLite et migrations, paramètres et années fiscales, sauvegardes automatiques,
-//! historique par transaction, corbeille. Les écrans viennent dans les lots suivants.
+//! historique par transaction, corbeille. Lot 2 : consultation (listes, détail, recherche, pièces jointes).
 
+pub mod consultation;
 pub mod corbeille;
 pub mod db;
 pub mod erreur;
@@ -267,6 +268,86 @@ fn apercu(etat: State<Etat>) -> Resultat<Apercu> {
     })
 }
 
+// Consultation (lot 2) ------------------------------------------------------------------------------
+
+#[tauri::command]
+fn factures_lister(
+    etat: State<Etat>,
+    annee: Option<i64>,
+    client_id: Option<i64>,
+) -> Resultat<Vec<consultation::Facture>> {
+    etat.avec(|s| consultation::factures(&s.conn, annee, client_id))
+}
+
+#[tauri::command]
+fn facture_detail(etat: State<Etat>, id: i64) -> Resultat<consultation::DetailFacture> {
+    etat.avec(|s| consultation::facture(&s.conn, &s.dossier, id))
+}
+
+#[tauri::command]
+fn facture_marquer_payee(etat: State<Etat>, id: i64, payee: bool, date: Option<String>) -> Resultat<()> {
+    etat.avec(|s| consultation::marquer_payee(&mut s.conn, id, payee, date.as_deref()))
+}
+
+#[tauri::command]
+fn depenses_lister(
+    etat: State<Etat>,
+    annee: Option<i64>,
+    fournisseur_id: Option<i64>,
+) -> Resultat<Vec<consultation::Depense>> {
+    etat.avec(|s| consultation::depenses(&s.conn, annee, fournisseur_id))
+}
+
+#[tauri::command]
+fn depense_detail(etat: State<Etat>, id: i64) -> Resultat<consultation::DetailDepense> {
+    etat.avec(|s| consultation::depense(&s.conn, &s.dossier, id))
+}
+
+#[tauri::command]
+fn categories_lister(etat: State<Etat>) -> Resultat<Vec<consultation::Categorie>> {
+    etat.avec(|s| consultation::categories(&s.conn))
+}
+
+#[tauri::command]
+fn clients_lister(etat: State<Etat>) -> Resultat<Vec<consultation::Client>> {
+    etat.avec(|s| consultation::clients(&s.conn))
+}
+
+#[tauri::command]
+fn fournisseurs_lister(etat: State<Etat>) -> Resultat<Vec<consultation::Fournisseur>> {
+    etat.avec(|s| consultation::fournisseurs(&s.conn))
+}
+
+#[tauri::command]
+fn contact_archiver(etat: State<Etat>, genre: String, id: i64, actif: bool) -> Resultat<()> {
+    etat.avec(|s| consultation::archiver_contact(&s.conn, &genre, id, actif))
+}
+
+#[tauri::command]
+fn rechercher(etat: State<Etat>, texte: String) -> Resultat<Vec<consultation::ResultatRecherche>> {
+    etat.avec(|s| consultation::rechercher(&s.conn, &texte))
+}
+
+/// Ouvre une pièce jointe (reçu, PDF de facture) avec l'application par défaut de Windows.
+#[tauri::command]
+fn piece_ouvrir(app: tauri::AppHandle, etat: State<Etat>, id: i64) -> Resultat<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let chemin = etat.avec(|s| consultation::chemin_piece(&s.conn, &s.dossier, id))?;
+    app.opener()
+        .open_path(chemin.to_string_lossy(), None::<&str>)
+        .map_err(|e| Erreur::msg(format!("Impossible d'ouvrir le fichier : {e}")))
+}
+
+/// Montre la pièce jointe dans l'Explorateur de fichiers.
+#[tauri::command]
+fn piece_montrer(app: tauri::AppHandle, etat: State<Etat>, id: i64) -> Resultat<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let chemin = etat.avec(|s| consultation::chemin_piece(&s.conn, &s.dossier, id))?;
+    app.opener()
+        .reveal_item_in_dir(&chemin)
+        .map_err(|e| Erreur::msg(format!("Impossible d'ouvrir l'Explorateur : {e}")))
+}
+
 // Démarrage ----------------------------------------------------------------------------------------
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -320,6 +401,18 @@ pub fn run() {
             corbeille_supprimer,
             corbeille_restaurer,
             apercu,
+            factures_lister,
+            facture_detail,
+            facture_marquer_payee,
+            depenses_lister,
+            depense_detail,
+            categories_lister,
+            clients_lister,
+            fournisseurs_lister,
+            contact_archiver,
+            rechercher,
+            piece_ouvrir,
+            piece_montrer,
             maj::maj_verifier,
             maj::maj_installer,
         ])

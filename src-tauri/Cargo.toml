@@ -1,6 +1,6 @@
 [package]
 name = "comptabilite"
-version = "0.1.3"
+version = "0.2.0"
 description = "App de comptabilité pour travailleur autonome (remplace QuickBooks Online)"
 edition = "2021"
 rust-version = "1.77"

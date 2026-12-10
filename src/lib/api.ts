@@ -58,6 +58,97 @@ export type Apercu = {
   derniere_facture: number | null;
 };
 
+// Consultation (lot 2) ---------------------------------------------------------------------------
+
+export type TypeFacture = "facture" | "recu_vente" | "remboursement";
+export type StatutFacture = "brouillon" | "envoyee" | "payee" | "annulee";
+export type Facture = {
+  id: number;
+  type: TypeFacture;
+  numero: number | null;
+  date: string;
+  echeance: string | null;
+  client_id: number | null;
+  client: string | null;
+  statut: StatutFacture;
+  date_paiement: string | null;
+  sous_total_cents: number;
+  tps_cents: number;
+  tvq_cents: number;
+  total_cents: number;
+  taxes_incluses: boolean;
+  note_client: string | null;
+  origine: "app" | "qb";
+  pdf_id: number | null;
+};
+export type Piece = { id: number; nom: string; role: string; taille: number; a_confirmer: boolean; present: boolean };
+export type LigneFacture = {
+  activite: string | null;
+  description: string | null;
+  quantite_milli: number;
+  prix_unitaire_cents: number;
+  montant_cents: number;
+};
+export type DetailFacture = { facture: Facture; conditions: string | null; lignes: LigneFacture[]; pieces: Piece[] };
+export type Groupe = "entreprise" | "residence" | "immobilisation" | "non_deductible";
+export type Depense = {
+  id: number;
+  date: string;
+  fournisseur_id: number | null;
+  fournisseur: string | null;
+  categorie_id: number;
+  categorie: string;
+  groupe: Groupe;
+  montant_cents: number;
+  menage_pcm: number;
+  pro_pcm: number;
+  deductible_pcm: number;
+  ma_part_cents: number;
+  deductible_cents: number;
+  note: string | null;
+  origine: "app" | "qb";
+  recus: number;
+  recu_a_confirmer: boolean;
+};
+export type DetailDepense = { depense: Depense; qb_compte: string | null; pieces: Piece[] };
+export type Categorie = { id: number; nom: string; groupe: Groupe; archivee: boolean };
+export type Client = {
+  id: number;
+  nom: string;
+  entreprise: string | null;
+  adresse: string | null;
+  courriel: string | null;
+  telephone: string | null;
+  note: string | null;
+  actif: boolean;
+  documents: number;
+  total_cents: number;
+  impaye_cents: number;
+  derniere_date: string | null;
+};
+export type Fournisseur = {
+  id: number;
+  nom: string;
+  categorie: string | null;
+  adresse: string | null;
+  courriel: string | null;
+  telephone: string | null;
+  note: string | null;
+  actif: boolean;
+  depenses: number;
+  total_cents: number;
+  derniere_date: string | null;
+};
+export type GenreResultat = "client" | "fournisseur" | "facture" | "depense";
+export type ResultatRecherche = {
+  genre: GenreResultat;
+  id: number;
+  titre: string;
+  detail: string;
+  date: string | null;
+  montant_cents: number | null;
+};
+
 /** Message lisible à partir d'une erreur de commande. */
 export function messageErreur(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : "Erreur inattendue.";
@@ -83,4 +174,20 @@ export const api = {
   supprimer: (entite: "facture" | "depense", id: number) => invoke<void>("corbeille_supprimer", { entite, id }),
   restaurer: (entite: "facture" | "depense", id: number) => invoke<void>("corbeille_restaurer", { entite, id }),
   apercu: () => invoke<Apercu>("apercu"),
+  factures: (annee: number | null, clientId: number | null = null) =>
+    invoke<Facture[]>("factures_lister", { annee, clientId }),
+  facture: (id: number) => invoke<DetailFacture>("facture_detail", { id }),
+  marquerPayee: (id: number, payee: boolean, date: string | null = null) =>
+    invoke<void>("facture_marquer_payee", { id, payee, date }),
+  depenses: (annee: number | null, fournisseurId: number | null = null) =>
+    invoke<Depense[]>("depenses_lister", { annee, fournisseurId }),
+  depense: (id: number) => invoke<DetailDepense>("depense_detail", { id }),
+  categories: () => invoke<Categorie[]>("categories_lister"),
+  clients: () => invoke<Client[]>("clients_lister"),
+  fournisseurs: () => invoke<Fournisseur[]>("fournisseurs_lister"),
+  archiverContact: (genre: "client" | "fournisseur", id: number, actif: boolean) =>
+    invoke<void>("contact_archiver", { genre, id, actif }),
+  rechercher: (texte: string) => invoke<ResultatRecherche[]>("rechercher", { texte }),
+  ouvrirPiece: (id: number) => invoke<void>("piece_ouvrir", { id }),
+  montrerPiece: (id: number) => invoke<void>("piece_montrer", { id }),
 };

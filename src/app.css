@@ -93,6 +93,11 @@ body,
   border-radius: 6px;
 }
 
+/* Champ qui est lui-même tout le contexte de focus (recherche Ctrl+K) : pas d'anneau en plus. */
+.sans-anneau:focus-visible {
+  outline: none;
+}
+
 /* « Réduire les animations » (réglage de l'app ou de Windows). */
 .animations-reduites *,
 .animations-reduites *::before,

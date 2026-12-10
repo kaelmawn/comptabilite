@@ -1,0 +1,157 @@
+// Aperçu de l'interface dans un navigateur, sans Tauri, avec des données FICTIVES.
+// Sert à vérifier les écrans pendant le développement : `npm run dev`, puis http://localhost:1420/outils/apercu/
+// (ajouter ?theme=sombre pour le mode sombre). Rien ici n'est compilé dans l'app.
+import { correspond } from "../../src/lib/format";
+
+type Ligne = Record<string, any>;
+const jour = (d: Date) => d.toISOString().slice(0, 10);
+const pcm = (c: number, ps: number[]) => {
+  let v = c;
+  for (const p of ps) v = (v * p) / 100000;
+  return Math.sign(v) * Math.round(Math.abs(v));
+};
+
+// Données fictives -------------------------------------------------------------------------------
+const clients: Ligne[] = [
+  ["Atelier Boréal", "Atelier Boréal inc."], ["Studio Nordet", null], ["Coop Les Berges", null],
+  ["Julie Tremblay", null], ["Gîte du Ruisseau", null], ["Agence Pivot", "Pivot Média"],
+].map(([nom, entreprise], i) => ({
+  id: i + 1, nom, entreprise, adresse: "123, rue Fictive\nVille, QC  A1A 1A1", courriel: `contact${i + 1}@exemple.com`,
+  telephone: "819 555-0100", note: null, actif: i !== 5,
+}));
+const categories = [
+  [1, "Publicité", "entreprise", 0], [2, "Fournitures", "entreprise", 0], [3, "Téléphone", "entreprise", 0],
+  [4, "Autres (Formation)", "entreprise", 0], [5, "Électricité", "residence", 0], [6, "Assurances", "residence", 0],
+  [7, "Intérêts hypothécaires", "residence", 0], [8, "Impôts fonciers", "residence", 0],
+  [9, "Autres - Résidence (Internet)", "residence", 0], [10, "Loyer - Résidence", "residence", 1],
+  [11, "Déplacements", "entreprise", 1], [12, "Repas (50 %)", "entreprise", 1],
+].map(([id, nom, groupe, archivee]) => ({ id, nom, groupe, archivee: !!archivee }));
+const fournisseurs: Ligne[] = [
+  [1, "Hydro Fictif", 5], [2, "Réseau Exemple", 9], [3, "Mobile Démo", 3], [4, "Assurances Modèle", 6],
+  [5, "Hébergeur Test", 2], [6, "Pub en ligne", 1], [7, "Formation Plus", 4], [8, "Resto Fictif", 12],
+].map(([id, nom, cat]) => ({ id, nom, categorie_id: cat, adresse: null, courriel: null, telephone: null, note: null, actif: true }));
+
+const factures: Ligne[] = [];
+const lignes: Record<number, Ligne[]> = {};
+let numero = 234600;
+const aujourdhui = new Date();
+for (let a = 2024; a <= aujourdhui.getFullYear(); a++) {
+  for (let m = 0; m < 12; m++) {
+    const d = new Date(Date.UTC(a, m, 2 + (m % 3)));
+    if (d > aujourdhui) break;
+    for (let k = 0; k < 2 + (m % 2); k++) {
+      const id = factures.length + 1;
+      const cl = clients[(m + k * 2) % clients.length];
+      const heures = 4 + ((m * 7 + k * 3) % 30);
+      const st = heures * 5500;
+      const incl = cl.id === 5;
+      const tps = Math.round(st * 0.05), tvq = Math.round(st * 0.09975);
+      factures.push({
+        id, type: "facture", numero: ++numero, date: jour(d), echeance: jour(d), client_id: cl.id, client: cl.nom,
+        statut: "payee", date_paiement: jour(new Date(d.getTime() + 12 * 864e5)), sous_total_cents: st, tps_cents: tps,
+        tvq_cents: tvq, total_cents: st + tps + tvq, taxes_incluses: incl, note_client: k === 0 ? "Merci !" : null,
+        origine: a < aujourdhui.getFullYear() || m < 11 ? "qb" : "app", pdf_id: id,
+      });
+      lignes[id] = [
+        { activite: "Développement Web", description: `Mandat du mois — ${cl.nom}\nIntégration et corrections`, quantite_milli: heures * 1000, prix_unitaire_cents: 5500, montant_cents: st },
+      ];
+    }
+  }
+}
+// Trois impayées récentes et une plus vieille, un remboursement, un reçu de vente.
+factures.slice(-2).forEach((f) => { f.statut = "envoyee"; f.date_paiement = null; });
+factures[factures.length - 9].statut = "envoyee";
+factures[factures.length - 9].date_paiement = null;
+factures.push({ id: factures.length + 1, type: "recu_vente", numero: null, date: "2024-05-10", echeance: null, client_id: 4, client: "Julie Tremblay", statut: "payee", date_paiement: "2024-05-10", sous_total_cents: 10000, tps_cents: 500, tvq_cents: 998, total_cents: 11498, taxes_incluses: false, note_client: null, origine: "qb", pdf_id: null });
+factures.push({ id: factures.length + 1, type: "remboursement", numero: null, date: "2024-06-01", echeance: null, client_id: 4, client: "Julie Tremblay", statut: "payee", date_paiement: "2024-06-01", sous_total_cents: -10000, tps_cents: -500, tvq_cents: -998, total_cents: -11498, taxes_incluses: false, note_client: null, origine: "qb", pdf_id: null });
+factures.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
+
+const depenses: Ligne[] = [];
+const ajoute = (date: string, f: number, cat: number, montant: number, menage = 100000, note: string | null = null, recus = 1) => {
+  const c = categories.find((x) => x.id === cat)!;
+  const pro = c.groupe === "residence" ? 12500 : 100000;
+  const ded = cat === 12 ? 50000 : 100000;
+  depenses.push({
+    id: depenses.length + 1, date, fournisseur_id: f, fournisseur: fournisseurs[f - 1].nom, categorie_id: cat,
+    categorie: c.nom, groupe: c.groupe, montant_cents: montant, menage_pcm: menage, pro_pcm: pro, deductible_pcm: ded,
+    ma_part_cents: pcm(montant, [menage]), deductible_cents: pcm(montant, [menage, pro, ded]), note,
+    origine: date < `${aujourdhui.getFullYear()}-12-01` ? "qb" : "app", recus, recu_a_confirmer: recus > 0 && depenses.length % 37 === 0,
+  });
+};
+for (let a = 2024; a <= aujourdhui.getFullYear(); a++) {
+  for (let m = 1; m <= 12; m++) {
+    const mm = String(m).padStart(2, "0");
+    ajoute(`${a}-${mm}-02`, 2, 9, 10348, a === aujourdhui.getFullYear() ? 50000 : 100000);
+    ajoute(`${a}-${mm}-19`, 4, 6, 9750, a === aujourdhui.getFullYear() ? 50000 : 100000);
+    ajoute(`${a}-${mm}-08`, 3, 3, 2299, 100000, null, a === aujourdhui.getFullYear() ? 0 : 1);
+    if (m % 2 === 0) ajoute(`${a}-${mm}-03`, 1, 5, 21000 + m * 900, a === aujourdhui.getFullYear() ? 50000 : 100000, "Facture complète");
+    if (m % 3 === 0) ajoute(`${a}-${mm}-15`, 6, 1, 8900 + m * 100, 100000, "Campagne annonces");
+    if (m === 9) ajoute(`${a}-${mm}-30`, 5, 2, 3103);
+    if (m === 4) ajoute(`${a}-${mm}-11`, 7, 4, 22650, 100000, "Atelier en ligne");
+    if (a === 2024 && m === 5) ajoute(`${a}-${mm}-20`, 8, 12, 4630, 100000, "Dîner client");
+  }
+}
+depenses.filter((d) => d.date > jour(aujourdhui)).forEach((d) => { if (d.fournisseur_id !== 4) d.date = "1999-01-01"; });
+for (let i = depenses.length - 1; i >= 0; i--) if (depenses[i].date === "1999-01-01") depenses.splice(i, 1);
+depenses.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
+
+// Commandes --------------------------------------------------------------------------------------
+const piece = (id: number, nom: string, role: string) => ({ id, nom, role, taille: 48213, a_confirmer: false, present: true });
+const parAnnee = (l: Ligne[], annee: number | null) => l.filter((x) => annee == null || x.date.startsWith(`${annee}-`));
+const commandes: Record<string, (a: any) => any> = {
+  etat_app: () => ({ dossier: "C:\\Compta (aperçu)", dossier_propose: "", erreur: null, annee_courante: aujourdhui.getFullYear() }),
+  parametres_lire: () => ({ "apparence.theme": new URLSearchParams(location.search).get("theme") === "sombre" ? "sombre" : "clair", "apparence.animations_reduites": "0", "factures.prochain_numero": String(numero + 1) }),
+  annees_lister: () => [2024, 2025, 2026].map((annee) => ({ annee })),
+  apercu: () => ({ factures: factures.length, depenses: depenses.length, pieces: 0, clients: clients.length, fournisseurs: fournisseurs.length, premiere_date: "2024-01-02", derniere_facture: numero }),
+  sauvegarde_etat: () => ({ derniere_reussie: null, derniere_erreur: null, avertissement: null, jours_depuis: null }),
+  maj_verifier: () => ({ actuelle: "0.2.0", active: false, disponible: null, notes: null }),
+  factures_lister: ({ annee, clientId }) => parAnnee(factures, annee).filter((f) => clientId == null || f.client_id === clientId),
+  facture_detail: ({ id }) => {
+    const f = factures.find((x) => x.id === id)!;
+    return { facture: f, conditions: "Payable sur réception", lignes: lignes[id] ?? [], pieces: f.pdf_id ? [piece(id, `Facture ${f.numero}.pdf`, f.origine === "qb" ? "pdf_qb" : "pdf_app")] : [] };
+  },
+  facture_marquer_payee: ({ id, payee, date }) => {
+    const f = factures.find((x) => x.id === id)!;
+    f.statut = payee ? "payee" : "envoyee";
+    f.date_paiement = payee ? (date ?? jour(new Date())) : null;
+  },
+  depenses_lister: ({ annee, fournisseurId }) => parAnnee(depenses, annee).filter((d) => fournisseurId == null || d.fournisseur_id === fournisseurId),
+  depense_detail: ({ id }) => {
+    const d = depenses.find((x) => x.id === id)!;
+    return { depense: d, qb_compte: d.origine === "qb" ? "Utilities" : null, pieces: d.recus ? [{ ...piece(1000 + id, `Reçu ${d.fournisseur} ${d.date}.pdf`, "recu"), a_confirmer: d.recu_a_confirmer }] : [] };
+  },
+  categories_lister: () => categories,
+  clients_lister: () => clients.map((c) => {
+    const f = factures.filter((x) => x.client_id === c.id);
+    return { ...c, documents: f.length, total_cents: f.reduce((s, x) => s + x.total_cents, 0), impaye_cents: f.filter((x) => x.statut === "envoyee").reduce((s, x) => s + x.total_cents, 0), derniere_date: f[0]?.date ?? null };
+  }),
+  fournisseurs_lister: () => fournisseurs.map((f) => {
+    const d = depenses.filter((x) => x.fournisseur_id === f.id);
+    return { ...f, categorie: categories.find((c) => c.id === f.categorie_id)?.nom ?? null, depenses: d.length, total_cents: d.reduce((s, x) => s + x.montant_cents, 0), derniere_date: d[0]?.date ?? null };
+  }),
+  contact_archiver: ({ genre, id, actif }) => { (genre === "client" ? clients : fournisseurs).find((x) => x.id === id)!.actif = actif; },
+  rechercher: ({ texte }) => [
+    ...clients.filter((c) => correspond(texte, `${c.nom} ${c.entreprise ?? ""}`)).slice(0, 5).map((c) => ({ genre: "client", id: c.id, titre: c.nom, detail: "Client", date: null, montant_cents: null })),
+    ...fournisseurs.filter((f) => correspond(texte, f.nom)).slice(0, 5).map((f) => ({ genre: "fournisseur", id: f.id, titre: f.nom, detail: "Fournisseur", date: null, montant_cents: null })),
+    ...factures.filter((f) => correspond(texte, `${f.numero ?? ""} ${f.client}`, [f.total_cents, f.sous_total_cents])).slice(0, 8).map((f) => ({ genre: "facture", id: f.id, titre: f.numero ? `Facture ${f.numero}` : "Reçu de vente", detail: f.client, date: f.date, montant_cents: f.total_cents })),
+    ...depenses.filter((d) => correspond(texte, `${d.fournisseur} ${d.categorie} ${d.note ?? ""}`, [d.montant_cents, d.ma_part_cents])).slice(0, 8).map((d) => ({ genre: "depense", id: d.id, titre: d.fournisseur, detail: `Dépense · ${d.categorie}`, date: d.date, montant_cents: d.montant_cents })),
+  ],
+  versions_lister: ({ entite }) => [
+    { id: 2, motif: "modification", cree_le: "2026-12-09T10:12:00", changements: entite === "facture" ? ["statut", "date_paiement"] : ["note"] },
+    { id: 1, motif: "import", cree_le: "2026-12-08T15:40:00", changements: [] },
+  ],
+  piece_ouvrir: () => undefined,
+  piece_montrer: () => undefined,
+};
+
+(window as any).__TAURI_INTERNALS__ = {
+  invoke: async (cmd: string, args: any) => {
+    const f = commandes[cmd];
+    if (!f) throw `Commande non simulée dans l'aperçu : ${cmd}`;
+    return structuredClone(f(args ?? {}));
+  },
+  transformCallback: () => 0,
+  metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+};
+
+await import("../../src/main");

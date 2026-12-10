@@ -46,6 +46,8 @@ Dossier de données (choisi au premier lancement, jamais dans un dossier synchro
 npm install
 npm run tauri dev        # app en mode développement
 npm test                 # tests de l'interface (formats)
+npm run dev              # puis http://localhost:1420/outils/apercu/ : l'interface dans un navigateur,
+                         # avec des données fictives (?theme=sombre pour le mode sombre)
 npm run check            # vérification TypeScript / Svelte
 cd src-tauri && cargo test
 python -m unittest discover outils/import-qb
@@ -56,7 +58,8 @@ python -m unittest discover outils/import-qb
 1. **Fondations + import QB** — base et migrations, Paramètres (année fiscale, entreprise et factures, sauvegarde,
    apparence, corbeille), sauvegardes automatiques avec rotation, historique par transaction, corbeille 30 jours ;
    script d'import QuickBooks avec rapport de contrôle. *Fait.*
-2. Consultation : listes des factures, dépenses et contacts, filtres, recherche, PDF et reçus.
+2. **Consultation** — listes des factures, dépenses et contacts (filtres, recherche, totaux, fiche en lecture
+   avec historique), « Marquer payée », recherche globale Ctrl+K, ouverture des PDF et des reçus. *Fait.*
 3. Dépenses : saisie, glisser-déposer, « Reçus à valider ».
 4. Rapports : état des résultats, bureau à domicile, TPS/TVQ, vérification de l'année, dossier de vérification.
 5. Tableau de bord + acomptes (codes de paiement).
