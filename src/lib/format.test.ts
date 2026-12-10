@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { argent, date, lireArgent, lirePourcent, pourcent, pourcentChamp } from "./format";
 
-const n = (s: string) => s.replace(/ /g, " ");
+const n = (s: string) => s.replace(/ /g, " ");
 
 describe("argent", () => {
   it("formate en dollars québécois", () => {

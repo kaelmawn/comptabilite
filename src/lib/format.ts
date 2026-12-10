@@ -1,7 +1,7 @@
 // Formats québécois : 1 234,56 $ · 9,975 % · espaces insécables pour ne jamais couper un montant.
 
-const NBSP = " ";
-const FINE = " "; // espace fine insécable (séparateur de milliers de fr-CA)
+const NBSP = " ";
+const FINE = " "; // espace fine insécable (séparateur de milliers de fr-CA)
 
 /** Cents → « 1 234,56 $ ». */
 export function argent(cents: number, { signe = false } = {}): string {
@@ -17,7 +17,7 @@ export function argent(cents: number, { signe = false } = {}): string {
 
 /** « 1 234,56 », « 1234.5 », « 31 421 $ » → cents. null si illisible. */
 export function lireArgent(s: string): number | null {
-  const net = s.replace(/[\s  $]/g, "").replace(",", ".");
+  const net = s.replace(/[\s  $]/g, "").replace(",", ".");
   if (!/^-?\d+(\.\d{0,2})?$/.test(net)) return null;
   const [ent, dec = ""] = net.replace("-", "").split(".");
   const c = Number(ent) * 100 + Number(dec.padEnd(2, "0"));
@@ -27,7 +27,7 @@ export function lireArgent(s: string): number | null {
 /** pcm (pour cent mille) → « 9,975 % ». 1/8 (12 500) s'affiche « 12,5 % ». */
 export function pourcent(pcm: number): string {
   const v = pcm / 1000;
-  const texte = v.toLocaleString("fr-CA", { maximumFractionDigits: 3 }).replace(/[\s ]/g, NBSP);
+  const texte = v.toLocaleString("fr-CA", { maximumFractionDigits: 3 }).replace(/[\s ]/g, NBSP);
   return `${texte}${NBSP}%`;
 }
 
@@ -38,7 +38,7 @@ export function pourcentChamp(pcm: number): string {
 
 /** « 9,975 », « 9.975 % », « 1/8 » → pcm. null si illisible ou hors de 0–100 %. */
 export function lirePourcent(s: string): number | null {
-  const net = s.replace(/[\s  %]/g, "").replace(",", ".");
+  const net = s.replace(/[\s  %]/g, "").replace(",", ".");
   const fraction = net.match(/^(\d+)\/(\d+)$/);
   let v: number;
   if (fraction) {
@@ -116,7 +116,7 @@ export function correspond(recherche: string, texte: string, montants: number[] 
 
 /** Quantité en millièmes → « 1,25 ». */
 export function quantite(milli: number): string {
-  return (milli / 1000).toLocaleString("fr-CA", { maximumFractionDigits: 3 }).replace(/[\s ]/g, NBSP);
+  return (milli / 1000).toLocaleString("fr-CA", { maximumFractionDigits: 3 }).replace(/[\s ]/g, NBSP);
 }
 
 /** Initiales d'un nom : « Élodie Exemple » → « ÉE ». */
