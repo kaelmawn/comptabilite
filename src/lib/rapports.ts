@@ -62,6 +62,16 @@ export function acomptesVerses(acomptes: Acompte[], annee: number): Record<Organ
   return t;
 }
 
+// Immobilisations ----------------------------------------------------------------------------------
+
+/** Immobilisations à montrer pour une année : achetées cette année-là, ou avec une DPA inscrite pour cette
+ *  année ou la précédente. Un bien entièrement déduit depuis longtemps ne revient pas chaque année. */
+export function immobilisationsDeLAnnee(immobilisations: Immobilisation[], annee: number): Immobilisation[] {
+  return immobilisations.filter(
+    (i) => Number(i.date_achat.slice(0, 4)) === annee || i.dpa.some((x) => (x.annee === annee || x.annee === annee - 1) && x.dpa_cents > 0),
+  );
+}
+
 // État des résultats ------------------------------------------------------------------------------
 
 export type LigneEtat = {
@@ -196,6 +206,9 @@ export type Point = {
   titre: string;
   detail: string;
   cible: { genre: "facture" | "depense"; id: number; date: string } | null;
+  /** Dépenses mensuelles manquantes : le fournisseur, et vrai si rien n'est inscrit depuis la dernière dépense. */
+  fournisseurId?: number;
+  ouvert?: boolean;
 };
 
 export const GENRES_POINTS: { id: GenrePoint; titre: string; aide: string }[] = [
@@ -215,6 +228,19 @@ const mediane = (l: number[]) => {
 };
 const nomF = (d: Depense) => d.fournisseur ?? "Sans fournisseur";
 const pluriel = (n: number, s: string, p = `${s}s`) => `${n} ${n > 1 ? p : s}`;
+
+/** Écart habituel (en jours) entre deux dépenses d'un fournisseur régulier : au moins 3 dépenses sur les 12 mois
+ *  qui finissent à `fin`, écart médian de 25 à 70 jours (mensuel ou aux deux mois), et au moins 3 écarts sur 4
+ *  proches de cet écart (écarte les achats ponctuels rapprochés). null si le fournisseur n'est pas régulier. */
+export function ecartHabituel(dates: string[], fin: string): number | null {
+  const recentes = [...new Set(dates)].sort().filter((x) => x <= fin && x > ajouterJours(fin, -365));
+  if (recentes.length < 3) return null;
+  const ecarts = recentes.slice(1).map((x, i) => jours(recentes[i], x));
+  const habituel = mediane(ecarts);
+  if (habituel < 25 || habituel > 70) return null;
+  if (ecarts.filter((e) => e >= habituel * 0.6 && e <= habituel * 1.4).length < ecarts.length * 0.75) return null;
+  return habituel;
+}
 
 export type DonneesVerification = {
   annee: number;
@@ -267,13 +293,8 @@ export function verifierAnnee(d: DonneesVerification): Point[] {
   const limite = aujourdhui < finAnnee ? ajouterJours(aujourdhui, -10) : finAnnee;
   for (const f of d.fournisseurs.filter((f) => f.mensuel === "auto")) {
     const dates = [...new Set(d.depenses.filter((x) => x.fournisseur_id === f.id).map((x) => x.date))].sort();
-    const recentes = dates.filter((x) => x <= finAnnee && x > ajouterJours(finAnnee, -365));
-    if (recentes.length < 3) continue;
-    const ecarts = recentes.slice(1).map((x, i) => jours(recentes[i], x));
-    const habituel = mediane(ecarts);
-    if (habituel < 25 || habituel > 70) continue;
-    // Régulier : au moins 3 écarts sur 4 proches de l'écart habituel (écarte les achats ponctuels rapprochés).
-    if (ecarts.filter((e) => e >= habituel * 0.6 && e <= habituel * 1.4).length < ecarts.length * 0.75) continue;
+    const habituel = ecartHabituel(dates, finAnnee);
+    if (habituel === null) continue;
     const seuil = habituel * 1.5 + 10;
     const signaler = (depuis: string, jusqua: string | null) => {
       const derniere = d.depenses.filter((x) => x.fournisseur_id === f.id && x.date === depuis).sort((a, b) => b.id - a.id)[0];
@@ -282,6 +303,7 @@ export function verifierAnnee(d: DonneesVerification): Point[] {
         cle: `${annee}:mensuel:f${f.id}:${depuis}`, genre: "mensuel",
         titre: `${f.nom} : rien d'inscrit ${jusqua ? `entre le ${dateLongue(depuis)} et le ${dateLongue(jusqua)}` : `depuis le ${dateLongue(depuis)}`}`,
         detail: `D'habitude ${rythme}. Dupliquer la dernière dépense ?`, cible: derniere ? cible(derniere) : null,
+        fournisseurId: f.id, ouvert: jusqua === null,
       });
     };
     const dansLAnnee = dates.filter((x) => dansAnnee(x, annee));
