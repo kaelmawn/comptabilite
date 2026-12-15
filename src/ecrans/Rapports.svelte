@@ -3,7 +3,7 @@
   // acomptes versés, immobilisations et DPA, revenus par année, « Vérifier l'année », exports PDF et CSV,
   // dossier de vérification (ZIP).
   import { save } from "@tauri-apps/plugin-dialog";
-  import { CircleCheck, ExternalLink, FileDown, FolderArchive, ListChecks, RotateCcw, TriangleAlert } from "@lucide/svelte";
+  import { CircleCheck, ExternalLink, FileDown, FolderArchive, ListChecks, Pencil, Plus, RotateCcw, Trash2, TriangleAlert } from "@lucide/svelte";
   import {
     api, messageErreur, type Acompte, type AnneeFiscale, type Categorie, type Depense, type Facture, type Fournisseur,
     type Immobilisation,
@@ -11,11 +11,15 @@
   import { csvOnglet, fichiersDossier, rapportPdf, type Contexte, type Onglet } from "../lib/documents";
   import { argent, aujourdhuiIso, date, lireArgent, pourcent } from "../lib/format";
   import { afficher } from "../lib/messages.svelte";
-  import { nav, ouvrir } from "../lib/navigation.svelte";
+  import { nav, ouvrir, prendreAction } from "../lib/navigation.svelte";
   import {
-    acomptesVerses, etatResultats, GENRES_POINTS, memeDate, ORGANISMES, pourcentEffectif, revenusParAnnee, verifierAnnee,
-    type LigneEtat,
+    acomptesVerses, etatResultats, GENRES_POINTS, immobilisationsDeLAnnee, memeDate, ORGANISMES, pourcentEffectif, revenusParAnnee,
+    verifierAnnee, type LigneEtat,
   } from "../lib/rapports";
+  import { echeancier, saisieDe, type Echeance } from "../lib/tableau";
+  import BoutonIcone from "../lib/ui/BoutonIcone.svelte";
+  import FormAcompte from "../lib/ui/FormAcompte.svelte";
+  import PaiementAcompte from "../lib/ui/PaiementAcompte.svelte";
   import Bouton from "../lib/ui/Bouton.svelte";
   import Champ from "../lib/ui/Champ.svelte";
   import ChoixAnnee from "../lib/ui/ChoixAnnee.svelte";
@@ -33,7 +37,12 @@
 
   const aujourdhui = aujourdhuiIso();
   const anneeCourante = Number(aujourdhui.slice(0, 4));
-  let vue = $state<Vue>("etat");
+  // Onglet demandé par le tableau de bord (acomptes, « Vérifier l'année »…).
+  let vue = $state<Vue>(prendreAction(["rapport"])?.onglet ?? "etat");
+  $effect(() => {
+    const a = nav.action?.genre === "rapport" ? prendreAction(["rapport"]) : null;
+    if (a) vue = a.onglet;
+  });
   let charge = $state(false);
   let factures = $state<Facture[]>([]);
   let depenses = $state<Depense[]>([]);
@@ -77,6 +86,33 @@
   const actifs = $derived(points.filter((p) => !ignorees.has(p.cle)));
   const nbIgnores = $derived(points.length - actifs.length);
   const tvqAVenir = $derived(acomptesAnnee.find((a) => a.organisme === "TVQ" && !a.paye));
+  // Acomptes : ceux inscrits, plus les trimestres de TVQ proposés (année en cours et précédente).
+  const echeances = $derived(echeancier({ annee, acomptes, factures, annees, aujourdhui }));
+  let paiement = $state<string | null>(null);
+  let edition = $state<string | null>(null);
+  async function rechargerAcomptes() {
+    paiement = null; edition = null;
+    try { acomptes = await api.acomptes(null); } catch (e) { afficher(messageErreur(e), { ton: "erreur" }); }
+  }
+  async function remettre(e: Echeance) {
+    try {
+      await api.remettreAPayer(e.acompte!.id);
+      await rechargerAcomptes();
+      afficher("Acompte remis à payer.");
+    } catch (x) { afficher(messageErreur(x), { ton: "erreur" }); }
+  }
+  async function supprimerAcompte(e: Echeance) {
+    const s = saisieDe(e);
+    try {
+      await api.supprimerAcompte(e.acompte!.id);
+      await rechargerAcomptes();
+      afficher("Acompte retiré.", { action: { libelle: "Annuler", faire: async () => { await api.enregistrerAcompte({ ...s, id: null }); await rechargerAcomptes(); } } });
+    } catch (x) { afficher(messageErreur(x), { ton: "erreur" }); }
+  }
+  // Immobilisations : celles de l'année (achat, ou DPA cette année ou la précédente) ; les autres sur demande.
+  let toutesImmos = $state(false);
+  const immosAnnee = $derived(immobilisationsDeLAnnee(immobilisations, annee));
+  const immosAffichees = $derived(toutesImmos ? immobilisations.filter((i) => i.date_achat.slice(0, 4) <= String(annee)) : immosAnnee);
 
   const m = (c: number) => argent(c).replace(/\s\$$/, "");
   const pct = (l: LigneEtat) => { const p = pourcentEffectif(l); return p === null ? "" : pourcent(p).replace(/\s%$/, ""); };
@@ -85,7 +121,7 @@
 
   function contexte(estimer: boolean): Contexte {
     return {
-      annee, entreprise, aujourdhui, acomptes: acomptesAnnee, immobilisations,
+      annee, entreprise, aujourdhui, acomptes: acomptesAnnee, immobilisations: immosAnnee,
       etat: estimer ? etat : etatResultats({ annee, annees, factures, depenses, categories, immobilisations, estimer: false }),
       factures: factures.filter((f) => f.date.startsWith(`${annee}-`)),
       depenses: depenses.filter((d) => d.date.startsWith(`${annee}-`)),
@@ -382,54 +418,91 @@
       </div>
     {:else if vue === "acomptes"}
       <section aria-label="Acomptes {annee}" class="overflow-x-auto rounded-carte border border-contour bg-carte shadow-carte">
-        {#if !acomptesAnnee.length}
+        {#if !echeances.length}
           <p class="px-5 py-10 text-center text-sm text-doux">Aucun acompte inscrit pour {annee}.</p>
         {:else}
-          <table class="chiffres w-full min-w-[560px] border-collapse text-sm">
+          <table class="chiffres w-full min-w-[760px] border-collapse text-sm">
             <thead>
               <tr class="text-left text-xs text-doux">
                 <th class="py-2.5 pl-5 pr-3 font-semibold">Période</th><th class="py-2.5 pr-3 font-semibold">Date</th>
-                <th class="py-2.5 pr-3 font-semibold">État</th><th class="py-2.5 pr-5 text-right font-semibold">Montant</th>
+                <th class="py-2.5 pr-3 font-semibold">Échéance légale</th><th class="py-2.5 pr-3 font-semibold">État</th>
+                <th class="py-2.5 pr-3 text-right font-semibold">Montant</th><th class="py-2.5 pr-5"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {#each ORGANISMES as o (o.id)}
-                {@const l = acomptesAnnee.filter((a) => a.organisme === o.id)}
+                {@const l = echeances.filter((e) => e.organisme === o.id)}
                 {#if l.length}
-                  {@render groupe(o.nom)}
-                  {#each l as a (a.id)}
+                  <tr><td colspan="6" class="bg-fond px-5 py-2 text-xs font-semibold tracking-wide text-doux uppercase">{o.nom}</td></tr>
+                  {#each l as e (e.cle)}
+                    {@const retard = !e.paye && !!e.echeance && e.echeance < aujourdhui}
                     <tr class="border-t border-contour/70">
-                      <td class="py-2.5 pl-5 pr-3">{a.periode ?? "—"}</td>
-                      <td class="py-2.5 pr-3">{a.paye ? date(a.date_paiement) : date(a.date_prevue)}</td>
-                      <td class="py-2.5 pr-3">
-                        {#if a.paye}<Pastille ton="succes">Payé</Pastille>{:else}<Pastille ton="neutre">À venir</Pastille>{/if}
-                        {#if a.note}<span class="ml-2 text-xs text-doux">{a.note}</span>{/if}
+                      <td class="py-2 pl-5 pr-3">{e.periode ?? "—"}</td>
+                      <td class="py-2 pr-3">{e.paye ? date(e.datePaiement) : date(e.prevue)}</td>
+                      <td class="py-2 pr-3 text-doux">{e.echeance ? date(e.echeance) : "—"}</td>
+                      <td class="py-2 pr-3">
+                        {#if e.paye}<Pastille ton="succes">Payé</Pastille>
+                        {:else if retard}<Pastille ton="danger">En retard</Pastille>
+                        {:else if e.suggere && e.montant === 0}<Pastille ton="neutre">Rien à verser</Pastille>
+                        {:else}<Pastille ton="neutre">À venir</Pastille>{/if}
+                        {#if e.note}<span class="ml-2 text-xs text-doux">{e.note}</span>{/if}
                       </td>
-                      <td class="py-2.5 pr-5 text-right {a.paye ? 'font-medium' : 'text-doux'}">
-                        {a.montant_cents !== null ? m(a.montant_cents) : a.montant_suggere_cents !== null ? `suggéré ${m(a.montant_suggere_cents)}` : "—"}
+                      <td class="py-2 pr-3 text-right {e.paye ? 'font-medium' : 'text-doux'}">
+                        {#if e.montant === null}à inscrire{:else}{e.suggere ? "suggéré " : ""}{m(e.montant)}{/if}
+                      </td>
+                      <td class="py-1 pr-4 text-right whitespace-nowrap">
+                        {#if e.paye}
+                          <BoutonIcone libelle="Remettre à payer" onclick={() => remettre(e)}><RotateCcw size={16} /></BoutonIcone>
+                        {:else}
+                          {#if e.acompte && !e.suggere}
+                            <BoutonIcone libelle="Modifier" onclick={() => { edition = e.cle; paiement = null; }}><Pencil size={16} /></BoutonIcone>
+                            <BoutonIcone libelle="Retirer cet acompte" onclick={() => supprimerAcompte(e)}><Trash2 size={16} /></BoutonIcone>
+                          {/if}
+                          {#if !(e.suggere && e.montant === 0) && paiement !== e.cle}
+                            <Bouton variante="discret" onclick={() => { paiement = e.cle; edition = null; }}>Marquer payé</Bouton>
+                          {/if}
+                        {/if}
                       </td>
                     </tr>
+                    {#if paiement === e.cle}
+                      <tr><td colspan="6" class="px-5 pb-3"><PaiementAcompte echeance={e} fermer={() => (paiement = null)} fini={rechargerAcomptes} /></td></tr>
+                    {:else if edition === e.cle}
+                      <tr><td colspan="6" class="px-5 pb-3"><FormAcompte initial={saisieDe(e)} fermer={() => (edition = null)} fini={rechargerAcomptes} /></td></tr>
+                    {/if}
                   {/each}
                   <tr class="border-t border-texte/20 font-semibold">
-                    <td class="py-2.5 pl-5" colspan="3">Total versé</td><td class="py-2.5 pr-5 text-right">{m(verses[o.id])}</td>
+                    <td class="py-2.5 pl-5" colspan="4">Total versé</td><td class="py-2.5 pr-3 text-right">{m(verses[o.id])}</td><td></td>
                   </tr>
                 {/if}
               {/each}
             </tbody>
           </table>
         {/if}
-        <p class="border-t border-contour px-5 py-3 text-[13px] text-doux">Les codes de paiement ne sont jamais affichés ni exportés ici. « Marquer payé » arrive avec le tableau de bord.</p>
+        <div class="flex flex-col gap-3 border-t border-contour px-5 py-3">
+          {#if edition === "nouveau"}
+            <FormAcompte
+              initial={{ id: null, annee, organisme: "RQ", periode: null, echeance_officielle: null, date_prevue: null, montant_suggere_cents: null, montant_cents: null, note: null }}
+              fermer={() => (edition = null)} fini={rechargerAcomptes} />
+          {:else}
+            <div class="flex flex-wrap items-center gap-3">
+              <Bouton onclick={() => { edition = "nouveau"; paiement = null; }}><Plus size={16} aria-hidden="true" /> Ajouter un acompte d'impôt</Bouton>
+              <p class="text-[13px] text-doux">Aux montants et dates des avis. Les trimestres de TVQ sont proposés d'office, avec le montant suggéré. Les codes de paiement sont dans Paramètres et ne sont jamais exportés.</p>
+            </div>
+          {/if}
+        </div>
       </section>
     {:else if vue === "immobilisations"}
       <section aria-label="Immobilisations" class="rounded-carte border border-contour bg-carte shadow-carte">
         <p class="px-5 pt-4 pb-3 text-sm text-doux">
           Un équipement n'est pas déduit en entier : inscris la DPA de {annee} calculée dans Wealthsimple. Elle va à la ligne 9936 de l'état des résultats.
         </p>
-        {#if !immobilisations.length}
-          <p class="px-5 pb-10 pt-4 text-center text-sm text-doux">Aucune immobilisation. Une dépense classée « Immobilisations (DPA) » apparaît ici.</p>
+        {#if !immosAffichees.length}
+          <p class="px-5 pb-10 pt-4 text-center text-sm text-doux">
+            {immobilisations.length ? `Aucune immobilisation achetée en ${annee} ni amortie en ${annee - 1} ou ${annee}.` : "Aucune immobilisation. Une dépense classée « Immobilisations (DPA) » apparaît ici."}
+          </p>
         {:else}
           <ul class="divide-y divide-contour border-t border-contour">
-            {#each immobilisations as i (i.id)}
+            {#each immosAffichees as i (i.id)}
               <li class="flex flex-wrap items-end gap-x-6 gap-y-2 px-5 py-4">
                 <div class="min-w-56 flex-1">
                   <p class="font-medium">{i.description}</p>
@@ -448,6 +521,13 @@
               </li>
             {/each}
           </ul>
+        {/if}
+        {#if immobilisations.some((i) => i.date_achat.slice(0, 4) <= String(annee) && !immosAnnee.includes(i))}
+          {@const autres = immobilisations.filter((i) => i.date_achat.slice(0, 4) <= String(annee) && !immosAnnee.includes(i))}
+          <div class="flex flex-wrap items-center gap-3 border-t border-contour px-5 py-3 text-[13px] text-doux">
+            <span>{toutesImmos ? "Montre aussi" : "Masquées"} : {autres.map((i) => `${i.description} (${i.date_achat.slice(0, 4)})`).join(", ")}, sans DPA en {annee - 1} ni {annee}.</span>
+            <Bouton variante="discret" onclick={() => (toutesImmos = !toutesImmos)}>{toutesImmos ? "Les masquer" : "Les montrer"}</Bouton>
+          </div>
         {/if}
       </section>
     {:else}
