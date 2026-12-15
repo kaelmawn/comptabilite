@@ -627,6 +627,23 @@ class Import:
         for f in orphelins:
             self._piece(f, f.name)
 
+    def textes_recus(self) -> None:
+        """Garde le texte de chaque reçu rattaché à une dépense (table textes_pieces) : l'app s'en sert pour
+        reconnaître le fournisseur des nouveaux reçus déposés dans « Reçus à valider »."""
+        rows = self.db.execute(
+            """SELECT DISTINCT p.id, p.chemin, p.empreinte FROM pieces_jointes p
+                 JOIN liens_pieces l ON l.piece_id = p.id AND l.role = 'recu'
+                 JOIN depenses d ON d.id = l.depense_id AND d.fournisseur_id IS NOT NULL
+                WHERE p.id NOT IN (SELECT piece_id FROM textes_pieces)""").fetchall()
+        fichiers = [(self.donnees / chemin, e) for _, chemin, e in rows if (self.donnees / chemin).exists()]
+        textes = self.lecteur.textes(fichiers)
+        for pid, chemin, e in rows:
+            t = textes.get(e, "")
+            source = "vide" if len(re.sub(r"\s", "", t)) < 20 else ("pdf" if chemin.lower().endswith(".pdf") else "ocr")
+            self.db.execute("INSERT OR REPLACE INTO textes_pieces (piece_id, texte, source) VALUES (?,?,?)",
+                            (pid, t if source != "vide" else "", source))
+            self.stats["textes_recus"] += source != "vide"
+
     def _annee_facture(self, fid: int) -> str:
         return self.db.execute("SELECT substr(date,1,4) FROM factures WHERE id=?", (fid,)).fetchone()[0]
 
@@ -864,6 +881,8 @@ def main(argv=None) -> int:
             imp.factures(tx)
             print("Reçus (lecture des dates, OCR au besoin)…", flush=True)
             imp.recus(tx)
+            print("Textes des reçus (apprentissage des fournisseurs)…", flush=True)
+            imp.textes_recus()
             imp.parametres()
             if a.acomptes and a.acomptes.exists():
                 imp.stats["acomptes"] = importer_acomptes(db, a.acomptes)
