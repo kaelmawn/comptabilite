@@ -14,13 +14,14 @@
   import Factures from "./ecrans/Factures.svelte";
   import Parametres from "./ecrans/Parametres.svelte";
   import PremierLancement from "./ecrans/PremierLancement.svelte";
+  import Rapports from "./ecrans/Rapports.svelte";
   import Recus from "./ecrans/Recus.svelte";
 
   const navigation: { id: Ecran; libelle: string; icone: typeof Settings; lot: string }[] = [
     { id: "accueil", libelle: "Tableau de bord", icone: LayoutDashboard, lot: "lot 5" },
     { id: "factures", libelle: "Factures", icone: FileText, lot: "" },
     { id: "depenses", libelle: "Dépenses", icone: Receipt, lot: "" },
-    { id: "rapports", libelle: "Rapports", icone: ChartColumn, lot: "lot 4" },
+    { id: "rapports", libelle: "Rapports", icone: ChartColumn, lot: "" },
     { id: "contacts", libelle: "Contacts", icone: Users, lot: "" },
     { id: "parametres", libelle: "Paramètres", icone: Settings, lot: "" },
   ];
@@ -143,6 +144,8 @@
         <Depenses />
       {:else if nav.ecran === "recus"}
         <Recus />
+      {:else if nav.ecran === "rapports"}
+        <Rapports />
       {:else if nav.ecran === "contacts"}
         <Contacts />
       {:else}
