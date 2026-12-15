@@ -3,8 +3,9 @@
   import { getVersion } from "@tauri-apps/api/app";
   import { ask, open } from "@tauri-apps/plugin-dialog";
   import { openPath, openUrl } from "@tauri-apps/plugin-opener";
-  import { CircleAlert, CircleCheck, Download, ExternalLink, FolderOpen, Monitor, Moon, RefreshCw, RotateCcw, Sun, Trash2 } from "@lucide/svelte";
-  import { api, messageErreur, type AnneeFiscale, type Copie, type ElementCorbeille, type EtatSauvegarde } from "../lib/api";
+  import { CircleAlert, CircleCheck, Download, Eye, EyeOff, ExternalLink, FolderOpen, Monitor, Moon, RefreshCw, RotateCcw, Sun, Trash2 } from "@lucide/svelte";
+  import { api, messageErreur, type AnneeFiscale, type CodePaiement, type Copie, type ElementCorbeille, type EtatSauvegarde, type Organisme } from "../lib/api";
+  import { nav, prendreAction } from "../lib/navigation.svelte";
   import { apparence, appliquer, type Theme } from "../lib/apparence.svelte";
   import { argent, date, lireArgent, lirePourcent, pourcentChamp, taille } from "../lib/format";
   import { installerMaj, maj, verifierMaj } from "../lib/maj.svelte";
@@ -27,10 +28,38 @@
   const annee = $derived(annees.find((a) => a.annee === anneeChoisie) ?? null);
 
   async function charger() {
-    [p, annees, etatSauv, copies, corbeille] = await Promise.all([
-      api.parametres(), api.annees(), api.etatSauvegarde(), api.copies(), api.corbeille(),
+    [p, annees, etatSauv, copies, corbeille, codes] = await Promise.all([
+      api.parametres(), api.annees(), api.etatSauvegarde(), api.copies(), api.corbeille(), api.codes(),
     ]);
-    if (anneeChoisie === null && annees.length) anneeChoisie = annees[0].annee;
+    const courante = new Date().getFullYear();
+    if (anneeChoisie === null && annees.length) anneeChoisie = annees.some((a) => a.annee === courante) ? courante : annees[0].annee;
+    if (anneeCodes === null) anneeCodes = courante;
+  }
+
+  // Section demandée par le tableau de bord (taux à confirmer, codes) : on y va une fois la page chargée.
+  $effect(() => {
+    if (nav.action?.genre !== "parametres") return;
+    const a = prendreAction(["parametres"]);
+    if (a) setTimeout(() => document.getElementById(a.section)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+  });
+
+  // Codes de paiement des acomptes ---------------------------------------------------------------
+  let codes = $state<CodePaiement[]>([]);
+  let anneeCodes = $state<number | null>(null);
+  let codesVisibles = $state(false);
+  const ORGANISMES_CODES: { id: Organisme; nom: string }[] = [
+    { id: "TVQ", nom: "TVQ (Revenu Québec)" }, { id: "RQ", nom: "Impôt du Québec" }, { id: "ARC", nom: "Impôt fédéral (ARC)" },
+  ];
+  const codeDe = (o: Organisme) => codes.find((c) => c.annee === anneeCodes && c.organisme === o)?.code ?? "";
+  async function enregistrerCode(o: Organisme, texte: string) {
+    if (anneeCodes === null || texte.trim() === codeDe(o)) return;
+    try {
+      await api.enregistrerCode(anneeCodes, o, texte.trim() || null);
+      codes = await api.codes();
+      afficher(texte.trim() ? "Code enregistré." : "Code effacé.");
+    } catch (e) {
+      afficher(messageErreur(e), { ton: "erreur" });
+    }
   }
   $effect(() => {
     charger();
@@ -39,7 +68,7 @@
   });
 
   const sections = [
-    ["annee", "Année fiscale"], ["entreprise", "Entreprise et factures"], ["contacts", "Contacts"], ["sauvegarde", "Sauvegarde"],
+    ["annee", "Année fiscale"], ["acomptes", "Acomptes"], ["entreprise", "Entreprise et factures"], ["contacts", "Contacts"], ["sauvegarde", "Sauvegarde"],
     ["apparence", "Apparence"], ["corbeille", "Corbeille"], ["maj", "Mises à jour"],
   ] as const;
 
@@ -261,6 +290,36 @@
           </div>
         {/key}
       {/if}
+    </Carte>
+
+    <!-- Acomptes : codes de paiement -->
+    <Carte id="acomptes" titre="Acomptes" description="Code de paiement (référence) de chaque organisme, pour chaque année. Masqué ici, jamais exporté ; « Copier le code » le met dans le presse-papiers depuis le tableau de bord.">
+      {#snippet actions()}
+        <label class="sr-only" for="annee-codes">Année des codes</label>
+        <select id="annee-codes" bind:value={anneeCodes}
+          class="chiffres min-h-10 rounded-lg border border-contour bg-carte px-3 text-sm outline-none focus:border-accent">
+          {#each [...new Set([...annees.map((a) => a.annee), new Date().getFullYear(), new Date().getFullYear() + 1])].sort((a, b) => b - a) as a (a)}
+            <option value={a}>{a}</option>
+          {/each}
+        </select>
+        <Bouton variante="discret" onclick={() => (codesVisibles = !codesVisibles)}>
+          {#if codesVisibles}<EyeOff size={16} aria-hidden="true" /> Masquer{:else}<Eye size={16} aria-hidden="true" /> Afficher{/if}
+        </Bouton>
+      {/snippet}
+      {#key anneeCodes}
+        <div class="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-3">
+          {#each ORGANISMES_CODES as o (o.id)}
+            <div class="flex flex-col gap-1.5">
+              <label for="code-{o.id}" class="text-sm font-medium">{o.nom}</label>
+              <input id="code-{o.id}" type={codesVisibles ? "text" : "password"} autocomplete="off" spellcheck="false"
+                value={codeDe(o.id)} onblur={(e) => enregistrerCode(o.id, (e.currentTarget as HTMLInputElement).value)}
+                onkeydown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }}
+                class="chiffres min-h-10 w-full rounded-lg border border-contour bg-carte px-3 text-sm outline-none focus:border-accent" />
+            </div>
+          {/each}
+        </div>
+      {/key}
+      <p class="mt-4 text-xs text-doux">Les montants et dates des acomptes se gèrent dans Rapports › Acomptes, et le prochain s'affiche au tableau de bord.</p>
     </Carte>
 
     <!-- Entreprise et factures -->
