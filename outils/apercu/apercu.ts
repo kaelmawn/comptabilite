@@ -25,11 +25,14 @@ const categories = [
   [7, "Intérêts hypothécaires", "residence", 0], [8, "Impôts fonciers", "residence", 0],
   [9, "Autres - Résidence (Internet)", "residence", 0], [10, "Loyer - Résidence", "residence", 1],
   [11, "Déplacements", "entreprise", 1], [12, "Repas (50 %)", "entreprise", 1],
-].map(([id, nom, groupe, archivee]) => ({ id, nom, groupe, archivee: !!archivee }));
+].map(([id, nom, groupe, archivee]) => ({
+  id, nom, groupe, archivee: !!archivee, pro_pcm: groupe === "residence" ? 12500 : 100000,
+  menage_pcm: groupe === "residence" ? 50000 : 100000, deductible_pcm: id === 12 ? 50000 : 100000,
+}));
 const fournisseurs: Ligne[] = [
   [1, "Hydro Fictif", 5], [2, "Réseau Exemple", 9], [3, "Mobile Démo", 3], [4, "Assurances Modèle", 6],
   [5, "Hébergeur Test", 2], [6, "Pub en ligne", 1], [7, "Formation Plus", 4], [8, "Resto Fictif", 12],
-].map(([id, nom, cat]) => ({ id, nom, categorie_id: cat, adresse: null, courriel: null, telephone: null, note: null, actif: true }));
+].map(([id, nom, cat]) => ({ id, nom, categorie_id: cat, menage_pcm: null, pro_pcm: null, adresse: null, courriel: null, telephone: null, note: null, actif: true }));
 
 const factures: Ligne[] = [];
 const lignes: Record<number, Ligne[]> = {};
@@ -95,13 +98,115 @@ depenses.filter((d) => d.date > jour(aujourdhui)).forEach((d) => { if (d.fournis
 for (let i = depenses.length - 1; i >= 0; i--) if (depenses[i].date === "1999-01-01") depenses.splice(i, 1);
 depenses.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
 
+// Lot 3 : saisie et reçus à valider (reçus fictifs fabriqués ici : un PDF texte et une photo dessinée) ----
+
+/** Petit PDF d'une page avec des lignes de texte (Helvetica), pour tester la vraie lecture par pdf.js. */
+function pdf(lignes: string[]): Uint8Array {
+  const echappe = (t: string) => t.replace(/[\\()]/g, (c) => `\\${c}`);
+  const flux = `BT /F1 13 Tf 60 760 Td 18 TL ${lignes.map((l) => `(${echappe(l)}) Tj T*`).join(" ")} ET`;
+  const objets = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${flux.length} >>\nstream\n${flux}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  ];
+  let corps = "%PDF-1.4\n";
+  const positions: number[] = [];
+  objets.forEach((o, i) => { positions.push(corps.length); corps += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = corps.length;
+  corps += `xref\n0 ${objets.length + 1}\n0000000000 65535 f \n${positions.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}`;
+  corps += `trailer\n<< /Size ${objets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Uint8Array.from(corps, (c) => c.charCodeAt(0) & 0xff); // latin-1 (WinAnsi)
+}
+
+/** Photo de reçu dessinée (un peu penchée), pour tester l'OCR. */
+async function photo(lignes: string[]): Promise<Uint8Array> {
+  const c = document.createElement("canvas");
+  c.width = 900; c.height = 1100;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#d6d3cd"; g.fillRect(0, 0, c.width, c.height);
+  g.translate(450, 550); g.rotate(-0.02); g.translate(-450, -550);
+  g.fillStyle = "#fbfaf7"; g.fillRect(150, 60, 600, 980);
+  g.fillStyle = "#222"; g.font = "34px monospace";
+  lignes.forEach((l, i) => g.fillText(l, 190, 140 + i * 56));
+  const b: Blob = await new Promise((r) => c.toBlob((x) => r(x!), "image/png"));
+  return new Uint8Array(await b.arrayBuffer());
+}
+
+const textesAppris = [
+  { fournisseur_id: 3, texte: "Mobile Démo\nmobiledemo.com\nForfait mobile données illimitées\nTotal 22,99" },
+  { fournisseur_id: 3, texte: "Mobile Démo\nmobiledemo.com\nForfait mobile\nTotal 22,99" },
+  { fournisseur_id: 1, texte: "Hydro Fictif\nhydrofictif.ca\nConsommation kWh électricité\nMontant à payer 187,40" },
+  { fournisseur_id: 5, texte: "Hébergeur Test\nhebergeurtest.com\nHébergement web annuel" },
+];
+const annee = aujourdhui.getFullYear();
+const derniereHydro = depenses.find((d) => d.fournisseur_id === 1)!;
+type RecuFictif = { id: number; nom: string; taille: number; ajoute_le: string; texte: string | null; source: string | null; proposition: string | null; depense_existante: number | null; octets: () => Promise<Uint8Array> };
+const recus: RecuFictif[] = [
+  { nom: `mobile-demo-${annee}-11.pdf`, octets: async () => pdf(["Mobile Demo", "mobiledemo.com", `Facture du 15 novembre ${annee}`, "Forfait mobile", "Sous-total  20,40", "TPS  1,02", "TVQ  2,03", "Total  23,45 $"]) },
+  { nom: "IMG_2041.png", octets: () => photo(["PAPETERIE FICTIVE", `${annee}-11-28 14:12`, "", "Cartouche encre  37,99", "Papier 500 f.     2,77", "Sous-total       40,76", "TPS               2,04", "TVQ               4,07", "TOTAL            48,87"]) },
+  { nom: "facture-0193.pdf", octets: async () => pdf(["Studio Graphique Nord", "Facture 0193", `Date : ${annee}-11-24`, "Conception de bannieres", "Total a payer  150,00 $"]) },
+  { nom: "hydro-releve.pdf", octets: async () => pdf(["Hydro Fictif", "hydrofictif.ca", `Date de facturation : ${derniereHydro.date}`, "Consommation kWh", `Montant a payer  ${(derniereHydro.montant_cents / 100).toFixed(2).replace(".", ",")} $`]) },
+].map((r, i) => ({ id: i + 1, taille: 52_000, ajoute_le: `${annee}-12-15T10:0${i}:00`, texte: null, source: null, proposition: null, depense_existante: null, ...r }));
+const enCours = new Map<number, string | null>();
+
+function enregistrer(s: any): number {
+  let f = s.fournisseur_id ?? fournisseurs.find((x) => x.nom.toLowerCase() === (s.fournisseur_nom ?? "").toLowerCase())?.id ?? null;
+  if (f === null && s.fournisseur_nom) {
+    f = fournisseurs.length + 1;
+    fournisseurs.push({ id: f, nom: s.fournisseur_nom, categorie_id: s.categorie_id, menage_pcm: null, pro_pcm: null, adresse: null, courriel: null, telephone: null, note: null, actif: true });
+  }
+  const c = categories.find((x) => x.id === s.categorie_id)!;
+  const d = {
+    date: s.date, fournisseur_id: f, fournisseur: fournisseurs.find((x) => x.id === f)?.nom ?? null, categorie_id: c.id, categorie: c.nom,
+    groupe: c.groupe, montant_cents: s.montant_cents, menage_pcm: s.menage_pcm, pro_pcm: s.pro_pcm, deductible_pcm: c.deductible_pcm,
+    ma_part_cents: pcm(s.montant_cents, [s.menage_pcm]), deductible_cents: pcm(s.montant_cents, [s.menage_pcm, s.pro_pcm, c.deductible_pcm]),
+    note: s.note, origine: "app",
+  };
+  if (s.id) { Object.assign(depenses.find((x) => x.id === s.id)!, d); return s.id; }
+  const id = Math.max(...depenses.map((x) => x.id)) + 1;
+  depenses.unshift({ id, recus: 0, recu_a_confirmer: false, ...d });
+  depenses.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id));
+  return id;
+}
+
+function lot3(): Record<string, (a: any) => any> {
+  return {
+    depense_enregistrer: ({ saisie }) => enregistrer(saisie),
+    depense_en_cours: ({ id, donnees }) => { enCours.set(id, donnees); },
+    depense_lire_en_cours: ({ id }) => enCours.get(id) ?? null,
+    piece_joindre: ({ depenseId }) => { depenses.find((x) => x.id === depenseId)!.recus++; return 1; },
+    piece_detacher: ({ depenseId }) => { depenses.find((x) => x.id === depenseId)!.recus = 0; },
+    piece_contenu: ({ id }) => {
+      const d = depenses.find((x) => 1000 + x.id === id);
+      return pdf([d?.fournisseur ?? "Recu", `Date : ${d?.date ?? ""}`, `Total  ${((d?.montant_cents ?? 0) / 100).toFixed(2).replace(".", ",")} $`]);
+    },
+    textes_fournisseurs: () => textesAppris,
+    pieces_sans_texte: () => [],
+    texte_piece_enregistrer: () => undefined,
+    recus_deposer: () => ({ ajoutes: [], refuses: ["Le glisser-déposer de fichiers ne fonctionne que dans l'app."] }),
+    recus_lister: () => recus.map(({ octets: _o, ...r }) => r),
+    recu_contenu: ({ id }) => recus.find((r) => r.id === id)!.octets(),
+    recu_memoriser: ({ id, texte, source, proposition }) => { Object.assign(recus.find((r) => r.id === id)!, { texte, source, proposition }); },
+    recu_valider: ({ id, saisie }) => {
+      const d = enregistrer(saisie);
+      depenses.find((x) => x.id === d)!.recus = 1;
+      recus.splice(recus.findIndex((r) => r.id === id), 1);
+      return d;
+    },
+    recu_retirer: ({ id }) => { recus.splice(recus.findIndex((r) => r.id === id), 1); },
+    recus_nombre: () => recus.length,
+  };
+}
+
 // Commandes --------------------------------------------------------------------------------------
 const piece = (id: number, nom: string, role: string) => ({ id, nom, role, taille: 48213, a_confirmer: false, present: true });
 const parAnnee = (l: Ligne[], annee: number | null) => l.filter((x) => annee == null || x.date.startsWith(`${annee}-`));
 const commandes: Record<string, (a: any) => any> = {
   etat_app: () => ({ dossier: "C:\\Compta (aperçu)", dossier_propose: "", erreur: null, annee_courante: aujourdhui.getFullYear() }),
   parametres_lire: () => ({ "apparence.theme": new URLSearchParams(location.search).get("theme") === "sombre" ? "sombre" : "clair", "apparence.animations_reduites": "0", "factures.prochain_numero": String(numero + 1) }),
-  annees_lister: () => [2024, 2025, 2026].map((annee) => ({ annee })),
+  annees_lister: () => [2024, 2025, 2026, 2027].map((annee) => ({ annee, bureau_pcm: 12500, menage_pcm: 50000 })),
   apercu: () => ({ factures: factures.length, depenses: depenses.length, pieces: 0, clients: clients.length, fournisseurs: fournisseurs.length, premiere_date: "2024-01-02", derniere_facture: numero }),
   sauvegarde_etat: () => ({ derniere_reussie: null, derniere_erreur: null, avertissement: null, jours_depuis: null }),
   maj_verifier: () => ({ actuelle: "0.2.0", active: false, disponible: null, notes: null }),
@@ -142,15 +247,18 @@ const commandes: Record<string, (a: any) => any> = {
   ],
   piece_ouvrir: () => undefined,
   piece_montrer: () => undefined,
+  ...lot3(),
 };
 
 (window as any).__TAURI_INTERNALS__ = {
   invoke: async (cmd: string, args: any) => {
     const f = commandes[cmd];
     if (!f) throw `Commande non simulée dans l'aperçu : ${cmd}`;
-    return structuredClone(f(args ?? {}));
+    const r = await f(args ?? {});
+    return r instanceof Uint8Array ? r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength) : structuredClone(r);
   },
   transformCallback: () => 0,
+  unregisterCallback: () => undefined,
   metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
 };
 
