@@ -1,6 +1,6 @@
 [package]
 name = "comptabilite"
-version = "0.3.0"
+version = "0.4.0"
 description = "App de comptabilité pour travailleur autonome (remplace QuickBooks Online)"
 edition = "2021"
 rust-version = "1.77"
@@ -23,6 +23,7 @@ rusqlite = { version = "0.32", features = ["bundled", "serde_json"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 thiserror = "2"
 sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tempfile = "3"
