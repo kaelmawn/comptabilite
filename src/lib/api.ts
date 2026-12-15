@@ -119,6 +119,7 @@ export type Categorie = {
   pro_pcm: number;
   menage_pcm: number;
   deductible_pcm: number;
+  ligne_t2125: string | null;
 };
 export type Client = {
   id: number;
@@ -149,6 +150,7 @@ export type Fournisseur = {
   depenses: number;
   total_cents: number;
   derniere_date: string | null;
+  mensuel: "auto" | "pas_mensuel" | "termine";
 };
 export type GenreResultat = "client" | "fournisseur" | "facture" | "depense";
 export type ResultatRecherche = {
@@ -186,6 +188,37 @@ export type RecuAValider = {
 export type ResultatDepot = { ajoutes: RecuAValider[]; refuses: string[] };
 export type TexteFournisseur = { fournisseur_id: number; texte: string };
 export type PieceSansTexte = { id: number; nom: string };
+
+// Rapports (lot 4) -------------------------------------------------------------------------------
+
+export type Organisme = "TVQ" | "TPS" | "RQ" | "ARC";
+export type Acompte = {
+  id: number;
+  annee: number;
+  organisme: Organisme;
+  periode: string | null;
+  echeance_officielle: string | null;
+  date_prevue: string | null;
+  montant_suggere_cents: number | null;
+  montant_cents: number | null;
+  date_paiement: string | null;
+  paye: boolean;
+  note: string | null;
+};
+export type Immobilisation = {
+  id: number;
+  description: string;
+  date_achat: string;
+  cout_cents: number;
+  categorie_dpa: string | null;
+  pro_pcm: number;
+  depense_id: number | null;
+  note: string | null;
+  dpa: { annee: number; dpa_cents: number }[];
+};
+export type ElementDossier = { depense_id: number | null; facture_id: number | null; piece_id: number; chemin: string };
+export type FichierGenere = { nom: string; octets: number[] };
+export type ResumeDossier = { fichier: string; recus: number; factures: number; manquants: string[] };
 
 const octets = (b: ArrayBuffer | number[]) => (b instanceof ArrayBuffer ? new Uint8Array(b) : Uint8Array.from(b));
 
@@ -250,4 +283,18 @@ export const api = {
   validerRecu: (id: number, saisie: SaisieDepense) => invoke<number>("recu_valider", { id, saisie }),
   retirerRecu: (id: number) => invoke<void>("recu_retirer", { id }),
   nombreRecus: () => invoke<number>("recus_nombre"),
+  // Lot 4
+  acomptes: (annee: number | null) => invoke<Acompte[]>("acomptes_lister", { annee }),
+  immobilisations: () => invoke<Immobilisation[]>("immobilisations_lister"),
+  enregistrerDpa: (immobilisationId: number, annee: number, dpaCents: number | null) =>
+    invoke<void>("dpa_enregistrer", { immobilisationId, annee, dpaCents }),
+  verificationsIgnorees: () => invoke<string[]>("verifications_ignorees"),
+  ignorerVerification: (cle: string, ignorer: boolean) => invoke<void>("verification_ignorer", { cle, ignorer }),
+  reglerArchivage: (annees: number) => invoke<void>("archivage_regler", { annees }),
+  planDossier: (annee: number) => invoke<ElementDossier[]>("dossier_plan", { annee }),
+  creerDossier: (annee: number, destination: string, fichiers: { nom: string; octets: Uint8Array }[]) =>
+    invoke<ResumeDossier>("dossier_creer", {
+      annee, destination, fichiers: fichiers.map((f) => ({ nom: f.nom, octets: Array.from(f.octets) })),
+    }),
+  ecrireExport: (chemin: string, contenu: Uint8Array) => invoke<void>("export_ecrire", { chemin, octets: Array.from(contenu) }),
 };

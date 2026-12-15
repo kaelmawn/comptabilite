@@ -2,7 +2,8 @@
 //!
 //! Lot 1 : base SQLite et migrations, paramètres et années fiscales, sauvegardes automatiques,
 //! historique par transaction, corbeille. Lot 2 : consultation (listes, détail, recherche, pièces jointes).
-//! Lot 3 : saisie des dépenses, pièces jointes, reçus à valider.
+//! Lot 3 : saisie des dépenses, pièces jointes, reçus à valider. Lot 4 : rapports, « Vérifier l'année »,
+//! dossier de vérification, archivage automatique des contacts.
 
 pub mod consultation;
 pub mod corbeille;
@@ -11,6 +12,7 @@ pub mod erreur;
 pub mod historique;
 pub mod maj;
 pub mod parametres;
+pub mod rapports;
 pub mod recus;
 pub mod saisie;
 pub mod sauvegarde;
@@ -81,6 +83,7 @@ fn ouvrir_session(dossier: &Path) -> Resultat<Session> {
     let mut conn = db::ouvrir(&dossier.join(db::NOM_BASE))?;
     corbeille::purger(&mut conn)?;
     parametres::assurer_annee_courante(&conn, chrono::Local::now().year() as i64)?;
+    rapports::archiver_inactifs(&conn, chrono::Local::now().date_naive())?;
     Ok(Session { conn, dossier: dossier.to_path_buf() })
 }
 
@@ -355,7 +358,11 @@ fn piece_montrer(app: tauri::AppHandle, etat: State<Etat>, id: i64) -> Resultat<
 
 #[tauri::command]
 fn depense_enregistrer(etat: State<Etat>, saisie: saisie::SaisieDepense, versionner: bool) -> Resultat<i64> {
-    etat.avec(|s| saisie::enregistrer(&mut s.conn, &saisie, versionner))
+    etat.avec(|s| {
+        let id = saisie::enregistrer(&mut s.conn, &saisie, versionner)?;
+        rapports::reactiver_fournisseur(&s.conn, id)?;
+        Ok(id)
+    })
 }
 
 #[tauri::command]
@@ -421,7 +428,11 @@ fn recu_memoriser(etat: State<Etat>, id: i64, texte: String, source: String, pro
 
 #[tauri::command]
 fn recu_valider(etat: State<Etat>, id: i64, saisie: saisie::SaisieDepense) -> Resultat<i64> {
-    etat.avec(|s| recus::valider(&mut s.conn, &s.dossier, id, &saisie))
+    etat.avec(|s| {
+        let depense = recus::valider(&mut s.conn, &s.dossier, id, &saisie)?;
+        rapports::reactiver_fournisseur(&s.conn, depense)?;
+        Ok(depense)
+    })
 }
 
 #[tauri::command]
@@ -432,6 +443,58 @@ fn recu_retirer(etat: State<Etat>, id: i64) -> Resultat<()> {
 #[tauri::command]
 fn recus_nombre(etat: State<Etat>) -> Resultat<i64> {
     etat.avec(|s| recus::nombre(&s.conn))
+}
+
+// Rapports (lot 4) ---------------------------------------------------------------------------------
+
+#[tauri::command]
+fn acomptes_lister(etat: State<Etat>, annee: Option<i64>) -> Resultat<Vec<rapports::Acompte>> {
+    etat.avec(|s| rapports::acomptes(&s.conn, annee))
+}
+
+#[tauri::command]
+fn immobilisations_lister(etat: State<Etat>) -> Resultat<Vec<rapports::Immobilisation>> {
+    etat.avec(|s| rapports::immobilisations(&s.conn))
+}
+
+#[tauri::command]
+fn dpa_enregistrer(etat: State<Etat>, immobilisation_id: i64, annee: i64, dpa_cents: Option<i64>) -> Resultat<()> {
+    etat.avec(|s| rapports::dpa_enregistrer(&s.conn, immobilisation_id, annee, dpa_cents))
+}
+
+#[tauri::command]
+fn verifications_ignorees(etat: State<Etat>) -> Resultat<Vec<String>> {
+    etat.avec(|s| rapports::verifications_ignorees(&s.conn))
+}
+
+#[tauri::command]
+fn verification_ignorer(etat: State<Etat>, cle: String, ignorer: bool) -> Resultat<()> {
+    etat.avec(|s| rapports::verification_ignorer(&s.conn, &cle, ignorer))
+}
+
+#[tauri::command]
+fn archivage_regler(etat: State<Etat>, annees: i64) -> Resultat<()> {
+    etat.avec(|s| rapports::regler_archivage(&s.conn, annees))
+}
+
+#[tauri::command]
+fn dossier_plan(etat: State<Etat>, annee: i64) -> Resultat<Vec<rapports::ElementDossier>> {
+    etat.avec(|s| rapports::plan_dossier(&s.conn, annee))
+}
+
+#[tauri::command]
+fn dossier_creer(
+    etat: State<Etat>,
+    annee: i64,
+    destination: String,
+    fichiers: Vec<rapports::FichierGenere>,
+) -> Resultat<rapports::ResumeDossier> {
+    etat.avec(|s| rapports::creer_dossier(&s.conn, &s.dossier, annee, Path::new(&destination), &fichiers))
+}
+
+#[tauri::command]
+fn export_ecrire(chemin: String, octets: Vec<u8>) -> Resultat<()> {
+    rapports::ecrire_export(Path::new(&chemin), &octets)
 }
 
 // Démarrage ----------------------------------------------------------------------------------------
@@ -515,6 +578,15 @@ pub fn run() {
             recu_valider,
             recu_retirer,
             recus_nombre,
+            acomptes_lister,
+            immobilisations_lister,
+            dpa_enregistrer,
+            verifications_ignorees,
+            verification_ignorer,
+            archivage_regler,
+            dossier_plan,
+            dossier_creer,
+            export_ecrire,
             maj::maj_verifier,
             maj::maj_installer,
         ])
