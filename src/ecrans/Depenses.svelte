@@ -1,10 +1,16 @@
 <script lang="ts">
-  // Lot 2 — consultation des dépenses : liste, filtres par catégorie (avec totaux), sans reçu, recherche,
-  // ma part et part déductible, reçu à ouvrir, fiche en lecture à droite (la saisie arrive au lot 3).
-  import { Paperclip } from "@lucide/svelte";
-  import { api, messageErreur, type Categorie, type DetailDepense, type Depense } from "../lib/api";
+  // Dépenses : liste, filtres par catégorie (avec totaux), sans reçu, recherche, ma part et part déductible
+  // (lot 2) ; saisie dans le panneau de droite, duplication, frais annuels, import de reçus (lot 3).
+  import { Copy, Inbox, Paperclip, Plus } from "@lucide/svelte";
+  import {
+    api, messageErreur, type AnneeFiscale, type Categorie, type Depense, type Fournisseur, type SaisieDepense as Saisie,
+  } from "../lib/api";
+  import { charger as chargerRecus, file as fileRecus } from "../lib/recus.svelte";
+  import { dupliquer as copie, FRAIS_ANNUELS, proposition } from "../lib/saisie";
+  import Bouton from "../lib/ui/Bouton.svelte";
+  import SaisieDepense from "../lib/ui/SaisieDepense.svelte";
   import { lignes as navigationClavier } from "../lib/clavier";
-  import { argent, aujourdhuiIso, correspond, date, dateCourte, pourcent } from "../lib/format";
+  import { argent, aujourdhuiIso, correspond, dateCourte } from "../lib/format";
   import { afficher } from "../lib/messages.svelte";
   import { nav, prendreCible } from "../lib/navigation.svelte";
   import BoutonIcone from "../lib/ui/BoutonIcone.svelte";
@@ -12,42 +18,74 @@
   import ChoixAnnee from "../lib/ui/ChoixAnnee.svelte";
   import EtatVide from "../lib/ui/EtatVide.svelte";
   import Filtre from "../lib/ui/Filtre.svelte";
-  import Historique from "../lib/ui/Historique.svelte";
-  import Panneau from "../lib/ui/Panneau.svelte";
   import Pastille from "../lib/ui/Pastille.svelte";
-  import PiecesJointes from "../lib/ui/PiecesJointes.svelte";
 
   // Filtre : "toutes", "residence" (le groupe), "sans_recu", ou l'id d'une catégorie.
   type Choix = "toutes" | "residence" | "sans_recu" | number;
 
   let toutes = $state<Depense[] | null>(null);
   let categories = $state<Categorie[]>([]);
+  let fournisseurs = $state<Fournisseur[]>([]);
+  let annees = $state<AnneeFiscale[]>([]);
   let filtre = $state<Choix>("toutes");
   let recherche = $state("");
-  let selection = $state<number | null>(null);
-  let detail = $state<DetailDepense | null>(null);
+  // Panneau de saisie : une dépense existante (id) ou une nouvelle (initial facultatif). `cle` recrée le panneau.
+  let ouvert = $state<{ id: number | null; initial: Saisie | null; cle: number } | null>(null);
+  let cle = 0;
+  const selection = $derived(ouvert?.id ?? null);
   const aujourdhui = aujourdhuiIso();
 
+  async function rafraichir() {
+    try {
+      const [d, c, f, a] = await Promise.all([api.depenses(null), api.categories(), api.fournisseurs(), api.annees()]);
+      toutes = d; categories = c; fournisseurs = f; annees = a;
+    } catch (e) {
+      toutes ??= [];
+      afficher(messageErreur(e), { ton: "erreur" });
+    }
+  }
+
   $effect(() => {
-    Promise.all([api.depenses(null), api.categories()])
-      .then(([d, c]) => { toutes = d; categories = c; })
-      .catch((e) => { toutes = []; afficher(messageErreur(e), { ton: "erreur" }); });
+    rafraichir();
+    if (!fileRecus.charge) chargerRecus();
     const c = prendreCible(["depense"]);
-    if (c) selection = c.id;
+    if (c) ouvrir(c.id);
   });
 
   $effect(() => {
     if (nav.cible?.genre === "depense") {
       const c = prendreCible(["depense"]);
-      if (c) { selection = c.id; filtre = "toutes"; recherche = ""; }
+      if (c) { ouvrir(c.id); filtre = "toutes"; recherche = ""; }
     }
   });
 
-  $effect(() => {
-    const id = selection;
-    detail = null;
-    if (id !== null) api.depense(id).then((d) => { if (selection === id) detail = d; }).catch(() => (selection = null));
+  const ouvrir = (id: number | null, initial: Saisie | null = null) => (ouvert = { id, initial, cle: ++cle });
+  const basculer = (id: number) => (ouvert?.id === id ? (ouvert = null) : ouvrir(id));
+
+  function dupliquer(s: Saisie) {
+    ouvrir(null, copie({ ...s, id: s.id ?? 0, fournisseur: s.fournisseur_nom }));
+    afficher("Copie prête, datée du mois suivant : ajuste le montant ou la date au besoin.");
+  }
+  const dupliquerLigne = (d: Depense) => dupliquer({ ...d, fournisseur_nom: d.fournisseur });
+
+  // Frais annuels de propriété (relevé hypothécaire, compte de taxes) : saisis une fois par année, au montant complet.
+  const fraisManquants = $derived.by(() => {
+    const a = nav.annee;
+    if (a === null || a < 2026 || a > Number(aujourdhui.slice(0, 4)) || !toutes) return [];
+    return categories.filter((c) => FRAIS_ANNUELS.includes(c.nom) && !toutes!.some((d) => d.categorie_id === c.id && d.date.startsWith(`${a}-`)));
   });
+  function saisirFrais(c: Categorie) {
+    const a = nav.annee!;
+    const p = proposition(c, null, annees.find((x) => x.annee === a));
+    ouvrir(null, { id: null, date: `${a}-12-31`, fournisseur_id: null, fournisseur_nom: null, categorie_id: c.id, montant_cents: 0, ...p, note: null });
+  }
+
+  function touche(e: KeyboardEvent) {
+    const cible = e.target as HTMLElement;
+    if (e.key.toLowerCase() !== "n" || e.ctrlKey || e.metaKey || e.altKey || cible.closest("input, textarea, select, [contenteditable]")) return;
+    e.preventDefault();
+    ouvrir(null);
+  }
 
   const somme = (l: Depense[], k: "ma_part_cents" | "deductible_cents") => l.reduce((s, d) => s + d[k], 0);
   const texteRecherche = (d: Depense) => `${d.fournisseur ?? ""} ${d.categorie} ${d.note ?? ""}`;
@@ -92,8 +130,9 @@
     }
   }
 
-  const libellePro = (d: Depense) => (d.groupe === "residence" ? "Bureau à domicile" : "Usage pro");
 </script>
+
+<svelte:window onkeydown={touche} />
 
 <div class="mx-auto flex max-w-[1400px] flex-col gap-5">
   <header class="flex flex-wrap items-end justify-between gap-3">
@@ -103,8 +142,24 @@
         {nav.annee ?? "Toutes les années"} : {argent(totalAnnee.part)} inscrits (ma part) · {argent(totalAnnee.ded)} déductibles
       </p>
     </div>
-    <ChampRecherche bind:valeur={recherche} libelle="Chercher une dépense" indice="Fournisseur, note, montant" />
+    <div class="flex flex-wrap items-center gap-2">
+      <ChampRecherche bind:valeur={recherche} libelle="Chercher une dépense" indice="Fournisseur, note, montant" />
+      <Bouton variante="secondaire" onclick={() => (nav.ecran = "recus")}>
+        <Inbox size={16} aria-hidden="true" /> Importer des reçus
+        {#if fileRecus.recus.length}<span class="chiffres rounded-full bg-principal px-2 py-0.5 text-xs text-sur-principal">{fileRecus.recus.length} à valider</span>{/if}
+      </Bouton>
+      <Bouton variante="principal" titre="Nouvelle dépense (N)" onclick={() => ouvrir(null)}><Plus size={16} aria-hidden="true" /> Nouvelle dépense</Bouton>
+    </div>
   </header>
+
+  {#if fraisManquants.length}
+    <div class="flex flex-wrap items-center gap-3 rounded-carte border border-contour bg-carte px-4 py-3 text-sm shadow-carte" role="status">
+      <span class="flex-1">Frais annuels de la résidence {nav.annee} pas encore inscrits (montant complet du relevé ; l'app applique ta part et le bureau).</span>
+      {#each fraisManquants as c (c.id)}
+        <Bouton variante="secondaire" onclick={() => saisirFrais(c)}><Plus size={15} aria-hidden="true" /> {c.nom}</Bouton>
+      {/each}
+    </div>
+  {/if}
 
   <div role="group" aria-label="Filtrer les dépenses" class="flex flex-wrap items-center gap-2">
     <ChoixAnnee />
@@ -115,7 +170,7 @@
     <Filtre libelle="Sans reçu" compte={sansRecu.length} ton={sansRecu.length ? "alerte" : "neutre"} actif={filtre === "sans_recu"} onclick={() => (filtre = "sans_recu")} />
   </div>
 
-  <div class="grid items-start gap-5 {selection !== null ? 'xl:grid-cols-[minmax(0,1fr)_440px]' : ''}">
+  <div class="grid items-start gap-5 {ouvert ? 'xl:grid-cols-[minmax(0,1fr)_460px]' : ''}">
     <section aria-label="Liste des dépenses" class="overflow-hidden rounded-carte border border-contour bg-carte shadow-carte">
       {#if toutes === null}
         <p class="px-6 py-14 text-center text-sm text-doux">Chargement…</p>
@@ -131,7 +186,7 @@
               <tr class="border-b border-contour text-left text-[13px] text-doux">
                 <th scope="col" class="px-4 py-2.5 font-semibold">Date</th>
                 <th scope="col" class="px-3 py-2.5 font-semibold">Fournisseur</th>
-                <th scope="col" class="px-3 py-2.5 font-semibold">Catégorie</th>
+                <th scope="col" class="px-3 py-2.5 font-semibold {ouvert ? 'hidden 2xl:table-cell' : ''}">Catégorie</th>
                 <th scope="col" class="px-3 py-2.5 text-right font-semibold">Ma part</th>
                 <th scope="col" class="px-3 py-2.5 text-right font-semibold">Déductible</th>
                 <th scope="col" class="px-3 py-2.5 text-right font-semibold"><span class="sr-only">Reçu</span></th>
@@ -143,7 +198,7 @@
                   data-ligne
                   tabindex="0"
                   aria-selected={selection === d.id}
-                  onclick={() => (selection = selection === d.id ? null : d.id)}
+                  onclick={() => basculer(d.id)}
                   class="cursor-pointer border-b border-survol transition-colors duration-150 last:border-0 {selection === d.id ? 'bg-accent-doux' : 'hover:bg-fond'}"
                 >
                   <td class="whitespace-nowrap px-4 py-2 text-doux">{dateCourte(d.date, nav.annee)}</td>
@@ -154,10 +209,11 @@
                     </span>
                     {#if d.note}<span class="block truncate text-xs text-doux">{d.note}</span>{/if}
                   </td>
-                  <td class="max-w-56 truncate px-3 py-2 text-doux">{d.categorie}</td>
+                  <td class="max-w-56 truncate px-3 py-2 text-doux {ouvert ? 'hidden 2xl:table-cell' : ''}">{d.categorie}</td>
                   <td class="whitespace-nowrap px-3 py-2 text-right">{argent(d.ma_part_cents)}</td>
                   <td class="whitespace-nowrap px-3 py-2 text-right font-medium">{argent(d.deductible_cents)}</td>
                   <td class="whitespace-nowrap px-2 py-1 text-right">
+                    <span class="inline-flex">
                     {#if d.recus > 0}
                       <BoutonIcone libelle={d.recus > 1 ? `Ouvrir le reçu (${d.recus} fichiers)` : "Ouvrir le reçu"} onclick={() => ouvrirRecu(d)}>
                         <Paperclip size={17} class={d.recu_a_confirmer ? "text-alerte" : ""} />
@@ -165,6 +221,8 @@
                     {:else}
                       <span class="inline-flex size-10 items-center justify-center text-xs text-doux" title="Aucun reçu joint">—</span>
                     {/if}
+                    <BoutonIcone libelle="Dupliquer (même dépense le mois suivant)" onclick={() => dupliquerLigne(d)}><Copy size={16} /></BoutonIcone>
+                    </span>
                   </td>
                 </tr>
               {/each}
@@ -178,58 +236,20 @@
       {/if}
     </section>
 
-    {#if selection !== null}
-      <Panneau
-        titre={detail ? (detail.depense.fournisseur ?? detail.depense.categorie) : "Dépense"}
-        sousTitre={detail ? `${date(detail.depense.date)} · ${detail.depense.categorie}` : undefined}
-        fermer={() => (selection = null)}
-      >
-        {#if !detail}
-          <p class="text-sm text-doux">Chargement…</p>
-        {:else}
-          {@const d = detail.depense}
-          <div class="flex flex-col gap-6">
-            <section aria-label="Calcul de la part déductible">
-              <dl class="chiffres flex flex-col gap-1.5 text-sm">
-                <div class="flex justify-between gap-4"><dt class="text-doux">Montant du document</dt><dd>{argent(d.montant_cents)}</dd></div>
-                <div class="flex justify-between gap-4"><dt class="text-doux">Ma part du ménage</dt><dd>× {pourcent(d.menage_pcm)}</dd></div>
-                <div class="flex justify-between gap-4 border-t border-survol pt-1.5"><dt>Ma part</dt><dd class="font-medium">{argent(d.ma_part_cents)}</dd></div>
-                <div class="flex justify-between gap-4"><dt class="text-doux">{libellePro(d)}</dt><dd>× {pourcent(d.pro_pcm)}</dd></div>
-                {#if d.deductible_pcm !== 100000}
-                  <div class="flex justify-between gap-4"><dt class="text-doux">Règle de la catégorie</dt><dd>× {pourcent(d.deductible_pcm)}</dd></div>
-                {/if}
-                <div class="mt-1 flex justify-between gap-4 border-t border-contour pt-2 text-base font-semibold"><dt>Déductible</dt><dd>{argent(d.deductible_cents)}</dd></div>
-              </dl>
-              {#if d.origine === "qb" && d.groupe === "residence" && d.menage_pcm === 100000}
-                <p class="mt-2 text-xs text-doux">Historique QuickBooks : la moitié du ménage était déjà retirée à la saisie, d'où 100 %.</p>
-              {/if}
-            </section>
-
-            {#if d.note}
-              <section aria-label="Note">
-                <h3 class="mb-1 text-xs font-semibold uppercase tracking-wider text-doux">Note</h3>
-                <p class="whitespace-pre-line text-sm">{d.note}</p>
-              </section>
-            {/if}
-
-            <section aria-label="Reçu">
-              <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-doux">Reçu</h3>
-              <PiecesJointes pieces={detail.pieces} vide="Aucun reçu joint à cette dépense." />
-            </section>
-
-            {#if detail.qb_compte}
-              <p class="text-xs text-doux">Importée de QuickBooks (compte « {detail.qb_compte} »).</p>
-            {/if}
-
-            <section aria-label="Historique">
-              <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-doux">Historique</h3>
-              <Historique entite="depense" id={d.id} />
-            </section>
-
-            <p class="text-xs text-doux">La saisie et la modification des dépenses arrivent au lot 3.</p>
-          </div>
-        {/if}
-      </Panneau>
+    {#if ouvert}
+      {#key ouvert.cle}
+        <SaisieDepense
+          id={ouvert.id}
+          initial={ouvert.initial}
+          {categories}
+          {fournisseurs}
+          {annees}
+          fermer={() => (ouvert = null)}
+          change={() => rafraichir()}
+          nouvelle={() => ouvrir(null)}
+          {dupliquer}
+        />
+      {/key}
     {/if}
   </div>
 </div>
