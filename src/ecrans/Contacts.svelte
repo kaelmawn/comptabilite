@@ -111,6 +111,16 @@
     f.type === "recu_vente" ? "Reçu de vente" : f.type === "remboursement" ? "Remboursement" : (f.numero ?? "Facture");
   const estImpayee = (f: Facture) => f.type === "facture" && f.statut === "envoyee";
 
+  async function reglerMensuel(f: Fournisseur, mensuel: Fournisseur["mensuel"]) {
+    try {
+      await api.reglerMensuel(f.id, mensuel);
+      fournisseurs = await api.fournisseurs();
+      afficher(`${f.nom} : réglage enregistré.`);
+    } catch (e) {
+      afficher(messageErreur(e), { ton: "erreur" });
+    }
+  }
+
   async function archiver(c: Client | Fournisseur, genre: Onglet, actif: boolean) {
     try {
       await api.archiverContact(genre, c.id, actif);
@@ -251,6 +261,19 @@
           <section aria-label="Coordonnées">
             {@render coordonnees(contact)}
           </section>
+
+          {#if fournisseur}
+            <section aria-label="Dépenses mensuelles">
+              <label for="mensuel-{fournisseur.id}" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-doux">Dépenses mensuelles</label>
+              <select id="mensuel-{fournisseur.id}" value={fournisseur.mensuel}
+                onchange={(e) => reglerMensuel(fournisseur!, (e.currentTarget as HTMLSelectElement).value as Fournisseur["mensuel"])}
+                class="min-h-10 w-full rounded-lg border border-contour bg-carte px-3 text-sm outline-none focus:border-accent">
+                <option value="auto">Surveiller (avertir si un mois semble oublié)</option>
+                <option value="pas_mensuel">Pas mensuel (ne pas avertir)</option>
+                <option value="termine">Terminé (changé de fournisseur)</option>
+              </select>
+            </section>
+          {/if}
 
           <section aria-label="Historique">
             <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-doux">Historique</h3>
