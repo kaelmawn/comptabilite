@@ -2,6 +2,7 @@
 //!
 //! Lot 1 : base SQLite et migrations, paramètres et années fiscales, sauvegardes automatiques,
 //! historique par transaction, corbeille. Lot 2 : consultation (listes, détail, recherche, pièces jointes).
+//! Lot 3 : saisie des dépenses, pièces jointes, reçus à valider.
 
 pub mod consultation;
 pub mod corbeille;
@@ -10,6 +11,8 @@ pub mod erreur;
 pub mod historique;
 pub mod maj;
 pub mod parametres;
+pub mod recus;
+pub mod saisie;
 pub mod sauvegarde;
 
 use chrono::Datelike;
@@ -348,6 +351,89 @@ fn piece_montrer(app: tauri::AppHandle, etat: State<Etat>, id: i64) -> Resultat<
         .map_err(|e| Erreur::msg(format!("Impossible d'ouvrir l'Explorateur : {e}")))
 }
 
+// Saisie des dépenses, pièces jointes, reçus à valider (lot 3) ---------------------------------------
+
+#[tauri::command]
+fn depense_enregistrer(etat: State<Etat>, saisie: saisie::SaisieDepense, versionner: bool) -> Resultat<i64> {
+    etat.avec(|s| saisie::enregistrer(&mut s.conn, &saisie, versionner))
+}
+
+#[tauri::command]
+fn depense_en_cours(etat: State<Etat>, id: i64, donnees: Option<String>) -> Resultat<()> {
+    etat.avec(|s| saisie::en_cours(&s.conn, id, donnees.as_deref()))
+}
+
+#[tauri::command]
+fn depense_lire_en_cours(etat: State<Etat>, id: i64) -> Resultat<Option<String>> {
+    etat.avec(|s| saisie::lire_en_cours(&s.conn, id))
+}
+
+#[tauri::command]
+fn piece_joindre(etat: State<Etat>, depense_id: i64, chemin: String) -> Resultat<i64> {
+    etat.avec(|s| saisie::joindre(&mut s.conn, &s.dossier, depense_id, Path::new(&chemin)))
+}
+
+#[tauri::command]
+fn piece_detacher(etat: State<Etat>, depense_id: i64, piece_id: i64) -> Resultat<()> {
+    etat.avec(|s| saisie::detacher(&s.conn, depense_id, piece_id))
+}
+
+#[tauri::command]
+fn piece_contenu(etat: State<Etat>, id: i64) -> Resultat<tauri::ipc::Response> {
+    etat.avec(|s| saisie::lire_piece(&s.conn, &s.dossier, id)).map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+fn textes_fournisseurs(etat: State<Etat>) -> Resultat<Vec<saisie::TexteFournisseur>> {
+    etat.avec(|s| saisie::textes_fournisseurs(&s.conn))
+}
+
+#[tauri::command]
+fn pieces_sans_texte(etat: State<Etat>, limite: i64) -> Resultat<Vec<saisie::PieceSansTexte>> {
+    etat.avec(|s| saisie::pieces_sans_texte(&s.conn, limite))
+}
+
+#[tauri::command]
+fn texte_piece_enregistrer(etat: State<Etat>, piece_id: i64, texte: String, source: String) -> Resultat<()> {
+    etat.avec(|s| saisie::texte_piece_enregistrer(&s.conn, piece_id, &texte, &source))
+}
+
+#[tauri::command]
+fn recus_deposer(etat: State<Etat>, chemins: Vec<String>) -> Resultat<recus::ResultatDepot> {
+    let chemins: Vec<PathBuf> = chemins.into_iter().map(PathBuf::from).collect();
+    etat.avec(|s| recus::deposer(&mut s.conn, &s.dossier, &chemins))
+}
+
+#[tauri::command]
+fn recus_lister(etat: State<Etat>) -> Resultat<Vec<recus::RecuAValider>> {
+    etat.avec(|s| recus::lister(&s.conn))
+}
+
+#[tauri::command]
+fn recu_contenu(etat: State<Etat>, id: i64) -> Resultat<tauri::ipc::Response> {
+    etat.avec(|s| recus::contenu(&s.conn, &s.dossier, id)).map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+fn recu_memoriser(etat: State<Etat>, id: i64, texte: String, source: String, proposition: String) -> Resultat<()> {
+    etat.avec(|s| recus::memoriser(&s.conn, id, &texte, &source, &proposition))
+}
+
+#[tauri::command]
+fn recu_valider(etat: State<Etat>, id: i64, saisie: saisie::SaisieDepense) -> Resultat<i64> {
+    etat.avec(|s| recus::valider(&mut s.conn, &s.dossier, id, &saisie))
+}
+
+#[tauri::command]
+fn recu_retirer(etat: State<Etat>, id: i64) -> Resultat<()> {
+    etat.avec(|s| recus::retirer(&s.conn, &s.dossier, id))
+}
+
+#[tauri::command]
+fn recus_nombre(etat: State<Etat>) -> Resultat<i64> {
+    etat.avec(|s| recus::nombre(&s.conn))
+}
+
 // Démarrage ----------------------------------------------------------------------------------------
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -413,6 +499,22 @@ pub fn run() {
             rechercher,
             piece_ouvrir,
             piece_montrer,
+            depense_enregistrer,
+            depense_en_cours,
+            depense_lire_en_cours,
+            piece_joindre,
+            piece_detacher,
+            piece_contenu,
+            textes_fournisseurs,
+            pieces_sans_texte,
+            texte_piece_enregistrer,
+            recus_deposer,
+            recus_lister,
+            recu_contenu,
+            recu_memoriser,
+            recu_valider,
+            recu_retirer,
+            recus_nombre,
             maj::maj_verifier,
             maj::maj_installer,
         ])

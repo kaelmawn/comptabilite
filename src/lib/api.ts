@@ -111,7 +111,15 @@ export type Depense = {
   recu_a_confirmer: boolean;
 };
 export type DetailDepense = { depense: Depense; qb_compte: string | null; pieces: Piece[] };
-export type Categorie = { id: number; nom: string; groupe: Groupe; archivee: boolean };
+export type Categorie = {
+  id: number;
+  nom: string;
+  groupe: Groupe;
+  archivee: boolean;
+  pro_pcm: number;
+  menage_pcm: number;
+  deductible_pcm: number;
+};
 export type Client = {
   id: number;
   nom: string;
@@ -130,6 +138,9 @@ export type Fournisseur = {
   id: number;
   nom: string;
   categorie: string | null;
+  categorie_id: number | null;
+  menage_pcm: number | null;
+  pro_pcm: number | null;
   adresse: string | null;
   courriel: string | null;
   telephone: string | null;
@@ -148,6 +159,35 @@ export type ResultatRecherche = {
   date: string | null;
   montant_cents: number | null;
 };
+
+// Saisie et reçus (lot 3) ------------------------------------------------------------------------
+
+export type SaisieDepense = {
+  id: number | null;
+  date: string;
+  fournisseur_id: number | null;
+  fournisseur_nom: string | null;
+  categorie_id: number;
+  montant_cents: number;
+  menage_pcm: number;
+  pro_pcm: number;
+  note: string | null;
+};
+export type RecuAValider = {
+  id: number;
+  nom: string;
+  taille: number;
+  ajoute_le: string;
+  texte: string | null;
+  source: string | null;
+  proposition: string | null;
+  depense_existante: number | null;
+};
+export type ResultatDepot = { ajoutes: RecuAValider[]; refuses: string[] };
+export type TexteFournisseur = { fournisseur_id: number; texte: string };
+export type PieceSansTexte = { id: number; nom: string };
+
+const octets = (b: ArrayBuffer | number[]) => (b instanceof ArrayBuffer ? new Uint8Array(b) : Uint8Array.from(b));
 
 /** Message lisible à partir d'une erreur de commande. */
 export function messageErreur(e: unknown): string {
@@ -190,4 +230,24 @@ export const api = {
   rechercher: (texte: string) => invoke<ResultatRecherche[]>("rechercher", { texte }),
   ouvrirPiece: (id: number) => invoke<void>("piece_ouvrir", { id }),
   montrerPiece: (id: number) => invoke<void>("piece_montrer", { id }),
+  // Lot 3
+  enregistrerDepense: (saisie: SaisieDepense, versionner: boolean) =>
+    invoke<number>("depense_enregistrer", { saisie, versionner }),
+  ecrireEnCours: (id: number, donnees: string | null) => invoke<void>("depense_en_cours", { id, donnees }),
+  lireEnCours: (id: number) => invoke<string | null>("depense_lire_en_cours", { id }),
+  joindrePiece: (depenseId: number, chemin: string) => invoke<number>("piece_joindre", { depenseId, chemin }),
+  detacherPiece: (depenseId: number, pieceId: number) => invoke<void>("piece_detacher", { depenseId, pieceId }),
+  contenuPiece: async (id: number) => octets(await invoke<ArrayBuffer>("piece_contenu", { id })),
+  textesFournisseurs: () => invoke<TexteFournisseur[]>("textes_fournisseurs"),
+  piecesSansTexte: (limite: number) => invoke<PieceSansTexte[]>("pieces_sans_texte", { limite }),
+  enregistrerTextePiece: (pieceId: number, texte: string, source: string) =>
+    invoke<void>("texte_piece_enregistrer", { pieceId, texte, source }),
+  deposerRecus: (chemins: string[]) => invoke<ResultatDepot>("recus_deposer", { chemins }),
+  recus: () => invoke<RecuAValider[]>("recus_lister"),
+  contenuRecu: async (id: number) => octets(await invoke<ArrayBuffer>("recu_contenu", { id })),
+  memoriserRecu: (id: number, texte: string, source: string, proposition: string) =>
+    invoke<void>("recu_memoriser", { id, texte, source, proposition }),
+  validerRecu: (id: number, saisie: SaisieDepense) => invoke<number>("recu_valider", { id, saisie }),
+  retirerRecu: (id: number) => invoke<void>("recu_retirer", { id }),
+  nombreRecus: () => invoke<number>("recus_nombre"),
 };
