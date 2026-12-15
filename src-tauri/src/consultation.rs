@@ -386,11 +386,13 @@ pub struct Categorie {
     pub pro_pcm: i64,
     pub menage_pcm: i64,
     pub deductible_pcm: i64,
+    pub ligne_t2125: Option<String>,
 }
 
 pub fn categories(conn: &Connection) -> Resultat<Vec<Categorie>> {
     let mut st = conn.prepare(
-        "SELECT id, nom, groupe, archivee, pro_pcm, menage_pcm, deductible_pcm FROM categories ORDER BY archivee, ordre, nom",
+        "SELECT id, nom, groupe, archivee, pro_pcm, menage_pcm, deductible_pcm, ligne_t2125
+           FROM categories ORDER BY archivee, ordre, nom",
     )?;
     let v = st
         .query_map([], |r| {
@@ -402,6 +404,7 @@ pub fn categories(conn: &Connection) -> Resultat<Vec<Categorie>> {
                 pro_pcm: r.get(4)?,
                 menage_pcm: r.get(5)?,
                 deductible_pcm: r.get(6)?,
+                ligne_t2125: r.get(7)?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -476,13 +479,15 @@ pub struct Fournisseur {
     pub depenses: i64,
     pub total_cents: i64,
     pub derniere_date: Option<String>,
+    /// « auto », « pas_mensuel » ou « termine » (avertissement des dépenses mensuelles manquantes).
+    pub mensuel: String,
 }
 
 pub fn fournisseurs(conn: &Connection) -> Resultat<Vec<Fournisseur>> {
     let mut st = conn.prepare(
         "SELECT f.id, f.nom, c.nom, f.adresse, f.courriel, f.telephone, f.note, f.actif,
                 count(d.id), IFNULL(sum(d.montant_cents), 0), max(d.date),
-                f.categorie_id, f.menage_pcm, f.pro_pcm
+                f.categorie_id, f.menage_pcm, f.pro_pcm, f.mensuel
            FROM fournisseurs f
            LEFT JOIN categories c ON c.id = f.categorie_id
            LEFT JOIN depenses d ON d.fournisseur_id = f.id AND d.supprime_le IS NULL
@@ -506,6 +511,7 @@ pub fn fournisseurs(conn: &Connection) -> Resultat<Vec<Fournisseur>> {
                 categorie_id: r.get(11)?,
                 menage_pcm: r.get(12)?,
                 pro_pcm: r.get(13)?,
+                mensuel: r.get(14)?,
             })
         })?
         .collect::<Result<_, _>>()?;
