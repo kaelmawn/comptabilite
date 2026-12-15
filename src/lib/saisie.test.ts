@@ -3,7 +3,7 @@ import type { AnneeFiscale, Categorie } from "./api";
 import { appliquerPcm, calcul, dupliquer, fournisseurNomme, moisSuivant, proposition } from "./saisie";
 
 const cat = (c: Partial<Categorie>): Categorie => ({
-  id: 1, nom: "X", groupe: "entreprise", archivee: false, pro_pcm: 100000, menage_pcm: 100000, deductible_pcm: 100000, ...c,
+  id: 1, nom: "X", groupe: "entreprise", archivee: false, pro_pcm: 100000, menage_pcm: 100000, deductible_pcm: 100000, ligne_t2125: null, ...c,
 });
 
 describe("calcul de la part déductible", () => {
