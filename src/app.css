@@ -23,6 +23,8 @@
   --danger: #b91c1c;
   --danger-doux: #fef2f2;
   --ombre: 0 1px 2px rgb(24 24 27 / 0.04), 0 1px 3px rgb(24 24 27 / 0.06);
+  --serie-tvq: #a5b4fc;
+  --serie-impot: #f59e0b;
   color-scheme: light;
 }
 
@@ -44,6 +46,8 @@
   --danger: #f87171;
   --danger-doux: #2b0b0b;
   --ombre: 0 1px 2px rgb(0 0 0 / 0.3);
+  --serie-tvq: #4f46e5;
+  --serie-impot: #f59e0b;
   color-scheme: dark;
 }
 
@@ -66,6 +70,8 @@
   --color-danger: var(--danger);
   --color-danger-doux: var(--danger-doux);
   --shadow-carte: var(--ombre);
+  --color-serie-tvq: var(--serie-tvq);
+  --color-serie-impot: var(--serie-impot);
   --radius-carte: 16px;
 }
 
