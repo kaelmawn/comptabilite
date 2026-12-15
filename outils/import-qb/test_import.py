@@ -53,7 +53,7 @@ class Schema(unittest.TestCase):
     def test_meme_schema_que_l_app(self):
         with tempfile.TemporaryDirectory() as d:
             db = import_qb.ouvrir_base(Path(d) / "compta.sqlite")
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
             self.assertEqual(db.execute("SELECT count(*) FROM categories").fetchone()[0], 14)
             # Relancer ne réapplique rien.
             db.close()

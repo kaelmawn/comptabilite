@@ -10,7 +10,10 @@ use std::path::Path;
 pub const NOM_BASE: &str = "compta.sqlite";
 
 /// (numéro, SQL) de chaque migration, dans l'ordre. Ajouter les suivantes ici.
-pub const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../migrations/0001_initial.sql"))];
+pub const MIGRATIONS: &[(i64, &str)] = &[
+    (1, include_str!("../migrations/0001_initial.sql")),
+    (2, include_str!("../migrations/0002_saisie.sql")),
+];
 
 pub fn ouvrir(chemin: &Path) -> Resultat<Connection> {
     let conn = Connection::open(chemin)?;

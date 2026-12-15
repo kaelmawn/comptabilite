@@ -1,7 +1,7 @@
 // État de navigation partagé : écran affiché, année choisie (commune à tous les écrans) et élément à
 // ouvrir (depuis la recherche Ctrl+K ou la fiche d'un contact).
 
-export type Ecran = "accueil" | "factures" | "depenses" | "rapports" | "contacts" | "parametres";
+export type Ecran = "accueil" | "factures" | "depenses" | "recus" | "rapports" | "contacts" | "parametres";
 export type Cible = { genre: "facture" | "depense" | "client" | "fournisseur"; id: number };
 
 export const nav = $state<{ ecran: Ecran; annee: number | null; cible: Cible | null; recherche: boolean }>({
