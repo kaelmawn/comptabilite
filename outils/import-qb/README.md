@@ -51,7 +51,8 @@ Ce que fait le script :
 3. recopie l'export tel quel dans `Import QB\Export AAAA-MM-JJ` (à garder 6 ans) ;
 4. importe, dans une seule transaction (tout passe ou rien ne passe) : clients, fournisseurs, factures (lignes,
    statut, PDF d'origine), reçus de vente et remboursements Stripe, dépenses (taxes réintégrées au coût), reçus,
-   acomptes déjà versés si `--acomptes fichier.csv` est donné (format : `acomptes-modele.csv`) ;
+   texte de chaque reçu (table `textes_pieces`, photos comprises : l'app s'en sert pour reconnaître le fournisseur
+   des nouveaux reçus déposés dans « Reçus à valider »), acomptes déjà versés si `--acomptes fichier.csv` est donné (format : `acomptes-modele.csv`) ;
 5. écrit le **rapport de contrôle** `Import QB\rapport AAAA-MM-JJ HHhMM.md` (aussi gardé dans la base).
 
 ## Règles appliquées

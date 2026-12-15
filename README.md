@@ -60,8 +60,10 @@ python -m unittest discover outils/import-qb
    script d'import QuickBooks avec rapport de contrôle. *Fait.*
 2. **Consultation** — listes des factures, dépenses et contacts (filtres, recherche, totaux, fiche en lecture
    avec historique), « Marquer payée », recherche globale Ctrl+K, ouverture des PDF et des reçus. *Fait.*
-3. Dépenses : saisie, glisser-déposer, « Reçus à valider ».
-4. Rapports : état des résultats, bureau à domicile, TPS/TVQ, vérification de l'année, dossier de vérification.
+3. **Dépenses** — saisie, glisser-déposer, « Reçus à valider ». *Fait.*
+4. **Rapports** — état des résultats (ordre de Wealthsimple), bureau à domicile, TPS/TVQ méthode rapide,
+   acomptes, immobilisations et DPA, revenus par année, « Vérifier l'année », dossier de vérification (ZIP),
+   exports PDF et CSV ; archivage automatique des contacts inactifs (Paramètres › Contacts). *Fait.*
 5. Tableau de bord + acomptes (codes de paiement).
 6. Factures : éditeur, PDF au look QBO, numérotation sans trou.
 
