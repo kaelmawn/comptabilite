@@ -383,13 +383,26 @@ pub struct Categorie {
     pub nom: String,
     pub groupe: String,
     pub archivee: bool,
+    pub pro_pcm: i64,
+    pub menage_pcm: i64,
+    pub deductible_pcm: i64,
 }
 
 pub fn categories(conn: &Connection) -> Resultat<Vec<Categorie>> {
-    let mut st = conn.prepare("SELECT id, nom, groupe, archivee FROM categories ORDER BY archivee, ordre, nom")?;
+    let mut st = conn.prepare(
+        "SELECT id, nom, groupe, archivee, pro_pcm, menage_pcm, deductible_pcm FROM categories ORDER BY archivee, ordre, nom",
+    )?;
     let v = st
         .query_map([], |r| {
-            Ok(Categorie { id: r.get(0)?, nom: r.get(1)?, groupe: r.get(2)?, archivee: r.get::<_, i64>(3)? != 0 })
+            Ok(Categorie {
+                id: r.get(0)?,
+                nom: r.get(1)?,
+                groupe: r.get(2)?,
+                archivee: r.get::<_, i64>(3)? != 0,
+                pro_pcm: r.get(4)?,
+                menage_pcm: r.get(5)?,
+                deductible_pcm: r.get(6)?,
+            })
         })?
         .collect::<Result<_, _>>()?;
     Ok(v)
@@ -452,6 +465,9 @@ pub struct Fournisseur {
     pub id: i64,
     pub nom: String,
     pub categorie: Option<String>,
+    pub categorie_id: Option<i64>,
+    pub menage_pcm: Option<i64>,
+    pub pro_pcm: Option<i64>,
     pub adresse: Option<String>,
     pub courriel: Option<String>,
     pub telephone: Option<String>,
@@ -465,7 +481,8 @@ pub struct Fournisseur {
 pub fn fournisseurs(conn: &Connection) -> Resultat<Vec<Fournisseur>> {
     let mut st = conn.prepare(
         "SELECT f.id, f.nom, c.nom, f.adresse, f.courriel, f.telephone, f.note, f.actif,
-                count(d.id), IFNULL(sum(d.montant_cents), 0), max(d.date)
+                count(d.id), IFNULL(sum(d.montant_cents), 0), max(d.date),
+                f.categorie_id, f.menage_pcm, f.pro_pcm
            FROM fournisseurs f
            LEFT JOIN categories c ON c.id = f.categorie_id
            LEFT JOIN depenses d ON d.fournisseur_id = f.id AND d.supprime_le IS NULL
@@ -486,6 +503,9 @@ pub fn fournisseurs(conn: &Connection) -> Resultat<Vec<Fournisseur>> {
                 depenses: r.get(8)?,
                 total_cents: r.get(9)?,
                 derniere_date: r.get(10)?,
+                categorie_id: r.get(11)?,
+                menage_pcm: r.get(12)?,
+                pro_pcm: r.get(13)?,
             })
         })?
         .collect::<Result<_, _>>()?;
