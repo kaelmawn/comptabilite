@@ -212,6 +212,9 @@ const commandes: Record<string, (a: any) => any> = {
   })),
   apercu: () => ({ factures: factures.length, depenses: depenses.length, pieces: 0, clients: clients.length, fournisseurs: fournisseurs.length, premiere_date: "2024-01-02", derniere_facture: numero }),
   sauvegarde_etat: () => ({ derniere_reussie: null, derniere_erreur: null, avertissement: null, jours_depuis: null }),
+  sauvegarde_copies: () => [],
+  corbeille_lister: () => [],
+  "plugin:app|version": () => "0.5.0",
   maj_verifier: () => ({ actuelle: "0.2.0", active: false, disponible: null, notes: null }),
   factures_lister: ({ annee, clientId }) => parAnnee(factures, annee).filter((f) => clientId == null || f.client_id === clientId),
   facture_detail: ({ id }) => {
@@ -296,6 +299,51 @@ function lot4(): Record<string, (a: any) => any> {
     },
     export_ecrire: ({ chemin, octets }) => telecharger(chemin, octets),
     "plugin:dialog|save": ({ options }) => options?.defaultPath ?? "export",
+    // Lot 5 : acomptes, codes, liste de fin d'année, fournisseurs mensuels.
+    ...lot5(acomptes),
+  };
+}
+
+function lot5(acomptes: Ligne[]): Record<string, (a: any) => any> {
+  const codes: { annee: number; organisme: string; code: string }[] = [{ annee: aujourdhui.getFullYear(), organisme: "TVQ", code: "EXEMPLE-0000" }];
+  const coches = new Map<number, Set<string>>();
+  const trouver = (s: any) => (s.id ? acomptes.find((a) => a.id === s.id) : acomptes.find((a) => a.annee === s.annee && a.organisme === s.organisme && s.periode && a.periode === s.periode));
+  const enregistrer = (s: any) => {
+    let a = trouver(s);
+    if (!a) { a = { id: Math.max(0, ...acomptes.map((x) => x.id)) + 1, paye: false, date_paiement: null }; acomptes.push(a); }
+    Object.assign(a, { annee: s.annee, organisme: s.organisme, periode: s.periode, echeance_officielle: s.echeance_officielle, date_prevue: s.date_prevue, montant_suggere_cents: s.montant_suggere_cents, montant_cents: s.montant_cents, note: s.note });
+    return a.id;
+  };
+  return {
+    acompte_enregistrer: ({ saisie }) => enregistrer(saisie),
+    acompte_payer: ({ saisie, montantCents, date }) => {
+      const existant = trouver(saisie);
+      if (existant?.paye) throw "Cet acompte est déjà marqué payé.";
+      const avant = { cree: !existant, montant_cents: existant?.montant_cents ?? null, montant_suggere_cents: existant?.montant_suggere_cents ?? null };
+      const id = enregistrer(saisie);
+      Object.assign(acomptes.find((a) => a.id === id)!, { paye: true, montant_cents: montantCents, date_paiement: date });
+      return { id, ...avant };
+    },
+    acompte_annuler_paiement: ({ avant }) => {
+      const i = acomptes.findIndex((a) => a.id === avant.id);
+      if (avant.cree) acomptes.splice(i, 1);
+      else Object.assign(acomptes[i], { paye: false, date_paiement: null, montant_cents: avant.montant_cents, montant_suggere_cents: avant.montant_suggere_cents });
+    },
+    acompte_remettre_a_payer: ({ id }) => { Object.assign(acomptes.find((a) => a.id === id)!, { paye: false, date_paiement: null }); },
+    acompte_supprimer: ({ id }) => { acomptes.splice(acomptes.findIndex((a) => a.id === id), 1); },
+    codes_lister: () => codes,
+    code_enregistrer: ({ annee, organisme, code }) => {
+      const i = codes.findIndex((c) => c.annee === annee && c.organisme === organisme);
+      if (i >= 0) codes.splice(i, 1);
+      if (code) codes.push({ annee, organisme, code });
+    },
+    fin_annee_lire: ({ annee }) => [...(coches.get(annee) ?? [])],
+    fin_annee_cocher: ({ annee, element, coche }) => {
+      const s = coches.get(annee) ?? new Set<string>();
+      if (coche) s.add(element); else s.delete(element);
+      coches.set(annee, s);
+    },
+    fournisseur_mensuel: ({ id, mensuel }) => { fournisseurs.find((f) => f.id === id)!.mensuel = mensuel; },
   };
 }
 
