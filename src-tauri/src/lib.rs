@@ -3,7 +3,8 @@
 //! Lot 1 : base SQLite et migrations, paramètres et années fiscales, sauvegardes automatiques,
 //! historique par transaction, corbeille. Lot 2 : consultation (listes, détail, recherche, pièces jointes).
 //! Lot 3 : saisie des dépenses, pièces jointes, reçus à valider. Lot 4 : rapports, « Vérifier l'année »,
-//! dossier de vérification, archivage automatique des contacts.
+//! dossier de vérification, archivage automatique des contacts. Lot 5 : tableau de bord, acomptes (« Marquer
+//! payé », codes de paiement), liste de fin d'année.
 
 pub mod consultation;
 pub mod corbeille;
@@ -16,6 +17,7 @@ pub mod rapports;
 pub mod recus;
 pub mod saisie;
 pub mod sauvegarde;
+pub mod tableau;
 
 use chrono::Datelike;
 use erreur::{Erreur, Resultat};
@@ -489,12 +491,69 @@ fn dossier_creer(
     destination: String,
     fichiers: Vec<rapports::FichierGenere>,
 ) -> Resultat<rapports::ResumeDossier> {
-    etat.avec(|s| rapports::creer_dossier(&s.conn, &s.dossier, annee, Path::new(&destination), &fichiers))
+    etat.avec(|s| {
+        let r = rapports::creer_dossier(&s.conn, &s.dossier, annee, Path::new(&destination), &fichiers)?;
+        // Coche « dossier de vérification » dans la liste de fin d'année.
+        tableau::fin_annee_cocher(&s.conn, annee, "dossier", true)?;
+        Ok(r)
+    })
 }
 
 #[tauri::command]
 fn export_ecrire(chemin: String, octets: Vec<u8>) -> Resultat<()> {
     rapports::ecrire_export(Path::new(&chemin), &octets)
+}
+
+// Tableau de bord et acomptes (lot 5) -------------------------------------------------------------------
+
+#[tauri::command]
+fn acompte_enregistrer(etat: State<Etat>, saisie: tableau::SaisieAcompte) -> Resultat<i64> {
+    etat.avec(|s| tableau::enregistrer(&s.conn, &saisie))
+}
+
+#[tauri::command]
+fn acompte_payer(etat: State<Etat>, saisie: tableau::SaisieAcompte, montant_cents: i64, date: String) -> Resultat<tableau::AvantPaiement> {
+    etat.avec(|s| tableau::payer(&mut s.conn, &saisie, montant_cents, &date))
+}
+
+#[tauri::command]
+fn acompte_annuler_paiement(etat: State<Etat>, avant: tableau::AvantPaiement) -> Resultat<()> {
+    etat.avec(|s| tableau::annuler_paiement(&s.conn, &avant))
+}
+
+#[tauri::command]
+fn acompte_remettre_a_payer(etat: State<Etat>, id: i64) -> Resultat<()> {
+    etat.avec(|s| tableau::remettre_a_payer(&s.conn, id))
+}
+
+#[tauri::command]
+fn acompte_supprimer(etat: State<Etat>, id: i64) -> Resultat<()> {
+    etat.avec(|s| tableau::supprimer(&s.conn, id))
+}
+
+#[tauri::command]
+fn codes_lister(etat: State<Etat>) -> Resultat<Vec<tableau::CodePaiement>> {
+    etat.avec(|s| tableau::codes(&s.conn))
+}
+
+#[tauri::command]
+fn code_enregistrer(etat: State<Etat>, annee: i64, organisme: String, code: Option<String>) -> Resultat<()> {
+    etat.avec(|s| tableau::code_enregistrer(&s.conn, annee, &organisme, code))
+}
+
+#[tauri::command]
+fn fin_annee_lire(etat: State<Etat>, annee: i64) -> Resultat<Vec<String>> {
+    etat.avec(|s| tableau::fin_annee(&s.conn, annee))
+}
+
+#[tauri::command]
+fn fin_annee_cocher(etat: State<Etat>, annee: i64, element: String, coche: bool) -> Resultat<()> {
+    etat.avec(|s| tableau::fin_annee_cocher(&s.conn, annee, &element, coche))
+}
+
+#[tauri::command]
+fn fournisseur_mensuel(etat: State<Etat>, id: i64, mensuel: String) -> Resultat<()> {
+    etat.avec(|s| tableau::regler_mensuel(&s.conn, id, &mensuel))
 }
 
 // Démarrage ----------------------------------------------------------------------------------------
@@ -587,6 +646,16 @@ pub fn run() {
             dossier_plan,
             dossier_creer,
             export_ecrire,
+            acompte_enregistrer,
+            acompte_payer,
+            acompte_annuler_paiement,
+            acompte_remettre_a_payer,
+            acompte_supprimer,
+            codes_lister,
+            code_enregistrer,
+            fin_annee_lire,
+            fin_annee_cocher,
+            fournisseur_mensuel,
             maj::maj_verifier,
             maj::maj_installer,
         ])

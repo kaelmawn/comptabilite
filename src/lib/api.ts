@@ -220,6 +220,23 @@ export type ElementDossier = { depense_id: number | null; facture_id: number | n
 export type FichierGenere = { nom: string; octets: number[] };
 export type ResumeDossier = { fichier: string; recus: number; factures: number; manquants: string[] };
 
+// Tableau de bord et acomptes (lot 5) ---------------------------------------------------------------
+
+export type SaisieAcompte = {
+  id: number | null;
+  annee: number;
+  organisme: Organisme;
+  periode: string | null;
+  echeance_officielle: string | null;
+  date_prevue: string | null;
+  montant_suggere_cents: number | null;
+  montant_cents: number | null;
+  note: string | null;
+};
+/** État d'un acompte avant « Marquer payé », renvoyé pour pouvoir annuler exactement. */
+export type AvantPaiement = { id: number; cree: boolean; montant_cents: number | null; montant_suggere_cents: number | null };
+export type CodePaiement = { annee: number; organisme: Organisme; code: string };
+
 const octets = (b: ArrayBuffer | number[]) => (b instanceof ArrayBuffer ? new Uint8Array(b) : Uint8Array.from(b));
 
 /** Message lisible à partir d'une erreur de commande. */
@@ -297,4 +314,17 @@ export const api = {
       annee, destination, fichiers: fichiers.map((f) => ({ nom: f.nom, octets: Array.from(f.octets) })),
     }),
   ecrireExport: (chemin: string, contenu: Uint8Array) => invoke<void>("export_ecrire", { chemin, octets: Array.from(contenu) }),
+  // Lot 5
+  enregistrerAcompte: (saisie: SaisieAcompte) => invoke<number>("acompte_enregistrer", { saisie }),
+  payerAcompte: (saisie: SaisieAcompte, montantCents: number, date: string) =>
+    invoke<AvantPaiement>("acompte_payer", { saisie, montantCents, date }),
+  annulerPaiement: (avant: AvantPaiement) => invoke<void>("acompte_annuler_paiement", { avant }),
+  remettreAPayer: (id: number) => invoke<void>("acompte_remettre_a_payer", { id }),
+  supprimerAcompte: (id: number) => invoke<void>("acompte_supprimer", { id }),
+  codes: () => invoke<CodePaiement[]>("codes_lister"),
+  enregistrerCode: (annee: number, organisme: Organisme, code: string | null) =>
+    invoke<void>("code_enregistrer", { annee, organisme, code }),
+  finAnnee: (annee: number) => invoke<string[]>("fin_annee_lire", { annee }),
+  cocherFinAnnee: (annee: number, element: string, coche: boolean) => invoke<void>("fin_annee_cocher", { annee, element, coche }),
+  reglerMensuel: (id: number, mensuel: "auto" | "pas_mensuel" | "termine") => invoke<void>("fournisseur_mensuel", { id, mensuel }),
 };

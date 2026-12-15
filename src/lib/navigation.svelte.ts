@@ -3,13 +3,47 @@
 
 export type Ecran = "accueil" | "factures" | "depenses" | "recus" | "rapports" | "contacts" | "parametres";
 export type Cible = { genre: "facture" | "depense" | "client" | "fournisseur"; id: number };
+/** Action demandée par un autre écran (le tableau de bord surtout), prise une seule fois par l'écran visé. */
+export type Action =
+  | { genre: "nouvelle-depense" }
+  | { genre: "dupliquer-depense"; id: number }
+  | { genre: "frais-annuels"; categorieId: number; annee: number }
+  | { genre: "rapport"; onglet: "etat" | "taxes" | "acomptes" | "immobilisations" | "verification"; annee?: number }
+  | { genre: "parametres"; section: string };
 
-export const nav = $state<{ ecran: Ecran; annee: number | null; cible: Cible | null; recherche: boolean }>({
+export const nav = $state<{ ecran: Ecran; annee: number | null; cible: Cible | null; action: Action | null; recherche: boolean }>({
   ecran: "accueil",
   annee: new Date().getFullYear(), // null = toutes les années
   cible: null,
+  action: null,
   recherche: false,
 });
+
+const ECRAN_ACTION: Record<Action["genre"], Ecran> = {
+  "nouvelle-depense": "depenses",
+  "dupliquer-depense": "depenses",
+  "frais-annuels": "depenses",
+  rapport: "rapports",
+  parametres: "parametres",
+};
+
+/** Va à l'écran qui fait l'action. Une année précisée devient l'année affichée. */
+export function demander(action: Action) {
+  if (action.genre === "rapport" && action.annee) nav.annee = action.annee;
+  if (action.genre === "frais-annuels") nav.annee = action.annee;
+  nav.action = action;
+  nav.ecran = ECRAN_ACTION[action.genre];
+}
+
+/** Prend l'action destinée à cet écran (une seule fois). */
+export function prendreAction<G extends Action["genre"]>(genres: G[]): Extract<Action, { genre: G }> | null {
+  const a = nav.action;
+  if (a && (genres as string[]).includes(a.genre)) {
+    nav.action = null;
+    return a as Extract<Action, { genre: G }>;
+  }
+  return null;
+}
 
 const ECRAN_DE: Record<Cible["genre"], Ecran> = {
   facture: "factures",
