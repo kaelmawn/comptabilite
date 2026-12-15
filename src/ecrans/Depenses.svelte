@@ -12,7 +12,7 @@
   import { lignes as navigationClavier } from "../lib/clavier";
   import { argent, aujourdhuiIso, correspond, dateCourte } from "../lib/format";
   import { afficher } from "../lib/messages.svelte";
-  import { nav, prendreCible } from "../lib/navigation.svelte";
+  import { nav, prendreAction, prendreCible } from "../lib/navigation.svelte";
   import BoutonIcone from "../lib/ui/BoutonIcone.svelte";
   import ChampRecherche from "../lib/ui/ChampRecherche.svelte";
   import ChoixAnnee from "../lib/ui/ChoixAnnee.svelte";
@@ -79,6 +79,20 @@
     const p = proposition(c, null, annees.find((x) => x.annee === a));
     ouvrir(null, { id: null, date: `${a}-12-31`, fournisseur_id: null, fournisseur_nom: null, categorie_id: c.id, montant_cents: 0, ...p, note: null });
   }
+
+  // Actions demandées par le tableau de bord (nouvelle dépense, dupliquer, frais annuels), une fois la liste chargée.
+  $effect(() => {
+    if (!nav.action || !toutes || !categories.length) return;
+    const a = prendreAction(["nouvelle-depense", "dupliquer-depense", "frais-annuels"]);
+    if (a?.genre === "nouvelle-depense") ouvrir(null);
+    else if (a?.genre === "dupliquer-depense") {
+      const d = toutes.find((x) => x.id === a.id);
+      if (d) dupliquerLigne(d);
+    } else if (a?.genre === "frais-annuels") {
+      const c = categories.find((x) => x.id === a.categorieId);
+      if (c) saisirFrais(c);
+    }
+  });
 
   function touche(e: KeyboardEvent) {
     const cible = e.target as HTMLElement;

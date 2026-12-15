@@ -45,7 +45,7 @@ Dossier de données (choisi au premier lancement, jamais dans un dossier synchro
 ```
 npm install
 npm run tauri dev        # app en mode développement
-npm test                 # tests de l'interface (formats)
+npm test                 # tests de l'interface (formats, calculs des rapports et du tableau de bord)
 npm run dev              # puis http://localhost:1420/outils/apercu/ : l'interface dans un navigateur,
                          # avec des données fictives (?theme=sombre pour le mode sombre)
 npm run check            # vérification TypeScript / Svelte
@@ -64,7 +64,11 @@ python -m unittest discover outils/import-qb
 4. **Rapports** — état des résultats (ordre de Wealthsimple), bureau à domicile, TPS/TVQ méthode rapide,
    acomptes, immobilisations et DPA, revenus par année, « Vérifier l'année », dossier de vérification (ZIP),
    exports PDF et CSV ; archivage automatique des contacts inactifs (Paramètres › Contacts). *Fait.*
-5. Tableau de bord + acomptes (codes de paiement).
+5. **Tableau de bord + acomptes** — total à mettre de côté (TPS + TVQ + impôt restants) et projection de fin
+   d'année, revenus par mois, impayées, liste « À faire » (reçus, acomptes avec « Marquer payé » et montant
+   suggéré de la TVQ, dépenses mensuelles manquantes, taux, frais annuels), liste de fin d'année en janvier ;
+   acomptes d'impôt aux montants des avis (Rapports › Acomptes), codes de paiement masqués (Paramètres ›
+   Acomptes). *Fait.*
 6. Factures : éditeur, PDF au look QBO, numérotation sans trou.
 
 ## Mises à jour
