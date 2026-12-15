@@ -39,7 +39,7 @@
   });
 
   const sections = [
-    ["annee", "Année fiscale"], ["entreprise", "Entreprise et factures"], ["sauvegarde", "Sauvegarde"],
+    ["annee", "Année fiscale"], ["entreprise", "Entreprise et factures"], ["contacts", "Contacts"], ["sauvegarde", "Sauvegarde"],
     ["apparence", "Apparence"], ["corbeille", "Corbeille"], ["maj", "Mises à jour"],
   ] as const;
 
@@ -282,6 +282,18 @@
         <Champ libelle="Prochain numéro de facture" inputmode="numeric" valeur={p["factures.prochain_numero"] ?? ""}
           aide="Attribué à la finalisation, sans trou." enregistrer={(t) => ecrire("factures.prochain_numero", t)} />
       </div>
+    </Carte>
+
+    <!-- Contacts -->
+    <Carte id="contacts" titre="Contacts" description="Les clients et fournisseurs inactifs sont archivés à l'ouverture de l'app : ils restent dans l'historique, mais quittent les listes.">
+      <Champ libelle="Archiver après" inputmode="numeric" largeur="w-32" suffixe="ans"
+        valeur={p["contacts.archivage_annees"] ?? "2"}
+        aide="Sans facture ni dépense depuis ce nombre d'années (0 = jamais). Un contact archivé redevient actif dès qu'une nouvelle dépense le nomme."
+        enregistrer={async (t) => {
+          if (!/^\d{1,2}$/.test(t.trim())) throw "Indiquez un nombre d'années, par exemple 2 (0 = jamais).";
+          await api.reglerArchivage(Number(t.trim()));
+          p["contacts.archivage_annees"] = t.trim();
+        }} />
     </Carte>
 
     <!-- Sauvegarde -->
