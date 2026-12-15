@@ -8,7 +8,7 @@
   import { charger as chargerRecus, deposer, file as fileRecus } from "./lib/recus.svelte";
   import { nav, type Ecran } from "./lib/navigation.svelte";
   import RechercheGlobale from "./lib/ui/RechercheGlobale.svelte";
-  import AVenir from "./ecrans/AVenir.svelte";
+  import Accueil from "./ecrans/Accueil.svelte";
   import Contacts from "./ecrans/Contacts.svelte";
   import Depenses from "./ecrans/Depenses.svelte";
   import Factures from "./ecrans/Factures.svelte";
@@ -17,13 +17,13 @@
   import Rapports from "./ecrans/Rapports.svelte";
   import Recus from "./ecrans/Recus.svelte";
 
-  const navigation: { id: Ecran; libelle: string; icone: typeof Settings; lot: string }[] = [
-    { id: "accueil", libelle: "Tableau de bord", icone: LayoutDashboard, lot: "lot 5" },
-    { id: "factures", libelle: "Factures", icone: FileText, lot: "" },
-    { id: "depenses", libelle: "Dépenses", icone: Receipt, lot: "" },
-    { id: "rapports", libelle: "Rapports", icone: ChartColumn, lot: "" },
-    { id: "contacts", libelle: "Contacts", icone: Users, lot: "" },
-    { id: "parametres", libelle: "Paramètres", icone: Settings, lot: "" },
+  const navigation: { id: Ecran; libelle: string; icone: typeof Settings }[] = [
+    { id: "accueil", libelle: "Tableau de bord", icone: LayoutDashboard },
+    { id: "factures", libelle: "Factures", icone: FileText },
+    { id: "depenses", libelle: "Dépenses", icone: Receipt },
+    { id: "rapports", libelle: "Rapports", icone: ChartColumn },
+    { id: "contacts", libelle: "Contacts", icone: Users },
+    { id: "parametres", libelle: "Paramètres", icone: Settings },
   ];
 
   let etat = $state<EtatApp | null>(null);
@@ -88,8 +88,6 @@
     if (etat.dossier) setTimeout(() => verifierMaj(), 3000);
   }
   $effect(() => { demarrer(); });
-
-  const courant = $derived(navigation.find((n) => n.id === nav.ecran) ?? navigation[0]);
 </script>
 
 <svelte:window onkeydown={raccourcis} />
@@ -149,7 +147,7 @@
       {:else if nav.ecran === "contacts"}
         <Contacts />
       {:else}
-        {#key nav.ecran}<AVenir titre={courant.libelle} lot={courant.lot} />{/key}
+        <Accueil />
       {/if}
     </main>
   </div>
