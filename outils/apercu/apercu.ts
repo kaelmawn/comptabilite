@@ -26,13 +26,13 @@ const categories = [
   [9, "Autres - Résidence (Internet)", "residence", 0], [10, "Loyer - Résidence", "residence", 1],
   [11, "Déplacements", "entreprise", 1], [12, "Repas (50 %)", "entreprise", 1],
 ].map(([id, nom, groupe, archivee]) => ({
-  id, nom, groupe, archivee: !!archivee, pro_pcm: groupe === "residence" ? 12500 : 100000,
+  id, nom, groupe, archivee: !!archivee, ligne_t2125: ({ 1: "8521", 2: "8811", 3: "9220", 4: "9270", 11: "9200", 12: "8523" } as Record<number, string>)[id as number] ?? "9945", pro_pcm: groupe === "residence" ? 12500 : 100000,
   menage_pcm: groupe === "residence" ? 50000 : 100000, deductible_pcm: id === 12 ? 50000 : 100000,
 }));
 const fournisseurs: Ligne[] = [
   [1, "Hydro Fictif", 5], [2, "Réseau Exemple", 9], [3, "Mobile Démo", 3], [4, "Assurances Modèle", 6],
   [5, "Hébergeur Test", 2], [6, "Pub en ligne", 1], [7, "Formation Plus", 4], [8, "Resto Fictif", 12],
-].map(([id, nom, cat]) => ({ id, nom, categorie_id: cat, menage_pcm: null, pro_pcm: null, adresse: null, courriel: null, telephone: null, note: null, actif: true }));
+].map(([id, nom, cat]) => ({ id, nom, categorie_id: cat, menage_pcm: null, pro_pcm: null, adresse: null, courriel: null, telephone: null, note: null, actif: true, mensuel: "auto" }));
 
 const factures: Ligne[] = [];
 const lignes: Record<number, Ligne[]> = {};
@@ -206,7 +206,10 @@ const parAnnee = (l: Ligne[], annee: number | null) => l.filter((x) => annee == 
 const commandes: Record<string, (a: any) => any> = {
   etat_app: () => ({ dossier: "C:\\Compta (aperçu)", dossier_propose: "", erreur: null, annee_courante: aujourdhui.getFullYear() }),
   parametres_lire: () => ({ "apparence.theme": new URLSearchParams(location.search).get("theme") === "sombre" ? "sombre" : "clair", "apparence.animations_reduites": "0", "factures.prochain_numero": String(numero + 1) }),
-  annees_lister: () => [2024, 2025, 2026, 2027].map((annee) => ({ annee, bureau_pcm: 12500, menage_pcm: 50000 })),
+  annees_lister: () => [2024, 2025, 2026, 2027].map((annee) => ({
+    annee, tps_pcm: 5000, tvq_pcm: 9975, rapide_tps_pcm: 3600, rapide_tvq_pcm: 6600, credit_pcm: 1000, plafond_tps_cents: 3000000,
+    plafond_tvq_cents: 3142100, bureau_pcm: 12500, menage_pcm: 50000, taux_global_pcm: 28000, taux_confirmes: true, verrouillee: false,
+  })),
   apercu: () => ({ factures: factures.length, depenses: depenses.length, pieces: 0, clients: clients.length, fournisseurs: fournisseurs.length, premiere_date: "2024-01-02", derniere_facture: numero }),
   sauvegarde_etat: () => ({ derniere_reussie: null, derniere_erreur: null, avertissement: null, jours_depuis: null }),
   maj_verifier: () => ({ actuelle: "0.2.0", active: false, disponible: null, notes: null }),
@@ -248,7 +251,53 @@ const commandes: Record<string, (a: any) => any> = {
   piece_ouvrir: () => undefined,
   piece_montrer: () => undefined,
   ...lot3(),
+  ...lot4(),
 };
+
+// Lot 4 : rapports. Les fichiers « enregistrés » sont proposés au téléchargement par le navigateur.
+function telecharger(nom: string, octets: number[]) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([Uint8Array.from(octets)]));
+  a.download = nom.split(/[\\/]/).pop()!;
+  a.click();
+}
+function lot4(): Record<string, (a: any) => any> {
+  const an = aujourdhui.getFullYear();
+  const acomptes: Ligne[] = [];
+  for (const a of [an - 1, an]) {
+    [["T1", 90000, `${a}-04-07`], ["T2", 115000, `${a}-07-07`], ["T3", 30000, `${a}-10-07`], ["T4", 75000, `${a + 1}-01-07`]].forEach(([p, mt, d]) => {
+      const paye = (d as string) <= jour(aujourdhui);
+      acomptes.push({ annee: a, organisme: "TVQ", periode: p, date_prevue: d, montant_cents: paye ? mt : null, montant_suggere_cents: paye ? null : 98765, date_paiement: paye ? d : null, paye });
+    });
+    for (const [o, mt] of [["RQ", 410000], ["ARC", 120000]] as const) {
+      for (const d of [`${a}-09-07`, `${a}-12-07`]) acomptes.push({ annee: a, organisme: o, periode: d.slice(5, 7) === "09" ? "sept." : "déc.", date_prevue: d, montant_cents: mt, montant_suggere_cents: null, date_paiement: d, paye: d <= jour(aujourdhui) });
+    }
+  }
+  acomptes.forEach((x, i) => Object.assign(x, { id: i + 1, echeance_officielle: null, note: null }));
+  const immos = [{ id: 1, description: "Ordinateur portable", date_achat: "2024-03-14", cout_cents: 189900, categorie_dpa: "50", pro_pcm: 100000, depense_id: null, note: null, dpa: [{ annee: 2024, dpa_cents: 47475 }, { annee: 2025, dpa_cents: 78334 }] }];
+  const ignorees = new Set<string>();
+  return {
+    acomptes_lister: ({ annee }) => acomptes.filter((x) => annee == null || x.annee === annee),
+    immobilisations_lister: () => immos,
+    dpa_enregistrer: ({ immobilisationId, annee, dpaCents }) => {
+      const i = immos.find((x) => x.id === immobilisationId)!;
+      i.dpa = i.dpa.filter((x) => x.annee !== annee);
+      if (dpaCents !== null) i.dpa.push({ annee, dpa_cents: dpaCents });
+    },
+    verifications_ignorees: () => [...ignorees],
+    archivage_regler: () => undefined,
+    verification_ignorer: ({ cle, ignorer }) => { if (ignorer) ignorees.add(cle); else ignorees.delete(cle); },
+    dossier_plan: ({ annee }) => depenses.filter((d) => d.date.startsWith(`${annee}-`) && d.recus).map((d) => ({
+      depense_id: d.id, facture_id: null, piece_id: 1000 + d.id, chemin: `Reçus/${d.categorie}/${d.date} ${d.fournisseur} ${(d.montant_cents / 100).toFixed(2).replace(".", ",")}.pdf`,
+    })),
+    dossier_creer: ({ destination, fichiers }) => {
+      for (const f of fichiers) telecharger(f.nom, f.octets);
+      return { fichier: destination, recus: 0, factures: 0, manquants: [] };
+    },
+    export_ecrire: ({ chemin, octets }) => telecharger(chemin, octets),
+    "plugin:dialog|save": ({ options }) => options?.defaultPath ?? "export",
+  };
+}
 
 (window as any).__TAURI_INTERNALS__ = {
   invoke: async (cmd: string, args: any) => {

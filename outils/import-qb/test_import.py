@@ -46,19 +46,46 @@ class Noms(unittest.TestCase):
         self.assertEqual(import_qb.nom_fichier('a:b/c?'), "a b c")
 
     def test_argent(self):
-        self.assertEqual(import_qb.argent(554386).replace(" ", " "), "5 543,86 $")
+        self.assertEqual(import_qb.argent(554386).replace(chr(160), " "), "5 543,86 $")
 
 
 class Schema(unittest.TestCase):
     def test_meme_schema_que_l_app(self):
         with tempfile.TemporaryDirectory() as d:
             db = import_qb.ouvrir_base(Path(d) / "compta.sqlite")
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
             self.assertEqual(db.execute("SELECT count(*) FROM categories").fetchone()[0], 14)
             # Relancer ne réapplique rien.
             db.close()
             db = import_qb.ouvrir_base(Path(d) / "compta.sqlite")
             self.assertEqual(db.execute("SELECT count(*) FROM categories").fetchone()[0], 14)
+            db.close()
+
+    def test_textes_des_recus_pour_l_app(self):
+        class Lecteur:
+            def textes(self, fichiers):
+                return {e: ("Hydro Fictif\nhydrofictif.ca\nMontant 12,00" if p.suffix == ".pdf" else "") for p, e in fichiers}
+
+        with tempfile.TemporaryDirectory() as d:
+            donnees = Path(d)
+            db = import_qb.ouvrir_base(donnees / "compta.sqlite")
+            (donnees / "Pièces jointes/2026").mkdir(parents=True)
+            for nom in ("a.pdf", "b.jpg"):
+                (donnees / "Pièces jointes/2026" / nom).write_bytes(nom.encode())
+            db.executescript("""
+                INSERT INTO fournisseurs (id, nom) VALUES (1, 'Hydro Fictif');
+                INSERT INTO depenses (id, date, fournisseur_id, categorie_id, montant_cents) VALUES (1, '2026-01-02', 1, 5, 1200);
+                INSERT INTO pieces_jointes (id, chemin, nom_origine, empreinte, taille) VALUES
+                  (1, 'Pièces jointes/2026/a.pdf', 'a.pdf', 'e1', 5), (2, 'Pièces jointes/2026/b.jpg', 'b.jpg', 'e2', 5);
+                INSERT INTO liens_pieces (piece_id, depense_id) VALUES (1, 1), (2, 1);
+            """)
+            imp = import_qb.Import.__new__(import_qb.Import)
+            imp.db, imp.donnees, imp.lecteur = db, donnees, Lecteur()
+            imp.stats = import_qb.collections.Counter()
+            imp.textes_recus()
+            rows = db.execute("SELECT piece_id, source FROM textes_pieces ORDER BY piece_id").fetchall()
+            self.assertEqual(rows, [(1, "pdf"), (2, "vide")])
+            self.assertEqual(imp.stats["textes_recus"], 1)
             db.close()
 
 
